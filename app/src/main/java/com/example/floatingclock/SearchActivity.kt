@@ -5,9 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,24 +79,48 @@ import kotlinx.coroutines.withContext
 private const val SEARCH_GRID_COLUMNS = 5
 private const val SEARCH_ICON_SIZE_DP = 48
 
-private enum class SearchTarget(val label: Int, val packageName: String) {
-    TAOBAO(R.string.search_taobao, "com.taobao.taobao"),
-    JD(R.string.search_jd, "com.jingdong.app.mall"),
-    PINDUODUO(R.string.search_pinduoduo, "com.xunmeng.pinduoduo"),
-    DOUYIN_MALL(R.string.search_douyin_mall, "com.ss.android.ugc.livelite"),
-    XIAOHONGSHU(R.string.search_xiaohongshu, "com.xingin.xhs"),
-    DOUYIN(R.string.search_douyin, "com.ss.android.ugc.aweme"),
-    BILIBILI(R.string.search_bilibili, "tv.danmaku.bilibili"),
-    CHROME(R.string.search_chrome, "com.chrome.beta"),
+internal data class SearchTarget(
+    val packageName: String,
+    private val labelResource: Int = 0,
+    val customLabel: String = "",
+) {
+    val isCustom: Boolean get() = labelResource == 0
+
+    fun displayName(context: Context): String =
+        if (isCustom) customLabel else context.getString(labelResource)
+
+    companion object {
+        val TAOBAO = SearchTarget("com.taobao.taobao", R.string.search_taobao)
+        val JD = SearchTarget("com.jingdong.app.mall", R.string.search_jd)
+        val PINDUODUO = SearchTarget("com.xunmeng.pinduoduo", R.string.search_pinduoduo)
+        val DOUYIN_MALL = SearchTarget("com.ss.android.ugc.livelite", R.string.search_douyin_mall)
+        val XIAOHONGSHU = SearchTarget("com.xingin.xhs", R.string.search_xiaohongshu)
+        val DOUYIN = SearchTarget("com.ss.android.ugc.aweme", R.string.search_douyin)
+        val BILIBILI = SearchTarget("tv.danmaku.bilibili", R.string.search_bilibili)
+        val CHROME = SearchTarget("com.chrome.beta", R.string.search_chrome)
+        const val BILIBILI_ALTERNATE_PACKAGE = "com.bilibili.app.in"
+    }
 }
 
-private enum class SearchCategory(val label: Int, val targets: List<SearchTarget>) {
+internal enum class SearchCategory(val label: Int, val targets: List<SearchTarget>) {
     SHOPPING(R.string.search_shopping, listOf(
         SearchTarget.TAOBAO, SearchTarget.JD, SearchTarget.PINDUODUO, SearchTarget.DOUYIN_MALL,
     )),
     SOCIAL(R.string.search_social, listOf(
         SearchTarget.XIAOHONGSHU, SearchTarget.DOUYIN, SearchTarget.BILIBILI, SearchTarget.CHROME,
     )),
+}
+
+internal val builtInSearchApps = SearchCategory.entries.flatMap { category ->
+    category.targets.map { CustomSearchApp(it, category) }
+}
+
+internal fun findBuiltInSearchTarget(packageName: String): SearchTarget? {
+    return if (packageName == SearchTarget.BILIBILI_ALTERNATE_PACKAGE) {
+        SearchTarget.BILIBILI
+    } else {
+        builtInSearchApps.firstOrNull { it.target.packageName == packageName }?.target
+    }
 }
 
 class SearchActivity : ComponentActivity() {
@@ -109,14 +136,23 @@ class SearchActivity : ComponentActivity() {
     private var requestedSettings by mutableStateOf(false)
     private var collapsedCategories by mutableStateOf(emptySet<SearchCategory>())
     private var appIcons by mutableStateOf(emptyMap<SearchTarget, ImageBitmap>())
+    private var customApps by mutableStateOf(emptyList<CustomSearchApp>())
+    private var hiddenBuiltIns by mutableStateOf(emptySet<String>())
+    private var managingApps by mutableStateOf(false)
+    private var autoFocusSearch by mutableStateOf(false)
+    private var iconLoadingJob: Job? = null
+    private val customAppStore by lazy { CustomSearchAppStore(this) }
     private val layoutPreferences by lazy { getSharedPreferences(LAYOUT_PREFERENCES, MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         keyword = (savedInstanceState?.getString(KEYWORD) ?: intent.getStringExtra(EXTRA_QUERY)).orEmpty()
-        pendingTarget = SearchTarget.entries.firstOrNull {
-            it.name == savedInstanceState?.getString(TARGET)
-        }
+        customApps = customAppStore.load()
+        hiddenBuiltIns = customAppStore.loadHiddenBuiltIns()
+        managingApps = savedInstanceState?.getBoolean(MANAGING_APPS) == true
+        autoFocusSearch = savedInstanceState == null
+        val savedTarget = savedInstanceState?.getString(TARGET)
+        pendingTarget = searchTargets().firstOrNull { it.packageName == savedTarget }
         permissionVisible = savedInstanceState?.getBoolean(PERMISSION_VISIBLE) == true
         requestedSettings = savedInstanceState?.getBoolean(REQUESTED_SETTINGS) == true
         val savedCategories = layoutPreferences.getStringSet(COLLAPSED_CATEGORIES, emptySet()).orEmpty()
@@ -125,6 +161,7 @@ class SearchActivity : ComponentActivity() {
         enableToolboxEdgeToEdge()
         setContent {
             ToolboxTheme {
+                val addedApps = addedSearchApps()
                 LaunchedEffect(resumed, permissionVisible, connectionAttempt) {
                     if (!resumed || !permissionVisible) return@LaunchedEffect
                     repeat(CONNECTION_CHECK_COUNT) {
@@ -134,12 +171,22 @@ class SearchActivity : ComponentActivity() {
                     }
                     assistTimedOut = true
                 }
-                SearchScreen(
+                BackHandler(enabled = managingApps) { managingApps = false }
+                if (managingApps) {
+                    ManageSearchApps(
+                        addedApps = addedApps,
+                        onBack = { managingApps = false },
+                        loadInstalledApps = ::loadInstalledApps,
+                        onAdd = ::addSearchApp,
+                        onRemove = ::removeSearchApp,
+                    )
+                } else SearchScreen(
                     keyword = keyword,
                     inputError = inputError,
-                    autoFocus = savedInstanceState == null,
+                    autoFocus = autoFocusSearch,
                     collapsedCategories = collapsedCategories,
                     appIcons = appIcons,
+                    addedApps = addedApps,
                     onKeywordChange = {
                         keyword = it
                         inputError = false
@@ -148,6 +195,10 @@ class SearchActivity : ComponentActivity() {
                     onToggleCategory = ::toggleCategory,
                     onBack = ::finish,
                     onAssistSettings = { showPermission(null) },
+                    onManageApps = {
+                        autoFocusSearch = false
+                        managingApps = true
+                    },
                 )
                 if (permissionVisible) {
                     SearchPermissionDialog(
@@ -185,7 +236,8 @@ class SearchActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEYWORD, keyword)
-        outState.putString(TARGET, pendingTarget?.name)
+        outState.putString(TARGET, pendingTarget?.packageName)
+        outState.putBoolean(MANAGING_APPS, managingApps)
         outState.putBoolean(PERMISSION_VISIBLE, permissionVisible)
         outState.putBoolean(REQUESTED_SETTINGS, requestedSettings)
     }
@@ -216,7 +268,7 @@ class SearchActivity : ComponentActivity() {
 
         SearchAccessibilityService.cancelSearch()
         val installedPackage = launchIntent.component?.packageName ?: target.packageName
-        if (assisted && !SearchAccessibilityService.requestSearch(installedPackage, query)) {
+        if (assisted && !SearchAccessibilityService.requestSearch(installedPackage, query, target.isCustom)) {
             showPermission(target)
             return
         }
@@ -233,16 +285,18 @@ class SearchActivity : ComponentActivity() {
     private fun resolveTarget(target: SearchTarget): Intent? {
         return packageManager.getLaunchIntentForPackage(target.packageName)
             ?: if (target == SearchTarget.BILIBILI) {
-                packageManager.getLaunchIntentForPackage("com.bilibili.app.in")
+                packageManager.getLaunchIntentForPackage(SearchTarget.BILIBILI_ALTERNATE_PACKAGE)
             } else null
     }
 
     private fun loadTargetIcons() {
         val iconSize = (SEARCH_ICON_SIZE_DP * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        lifecycleScope.launch {
+        val targets = searchTargets()
+        iconLoadingJob?.cancel()
+        iconLoadingJob = lifecycleScope.launch {
             appIcons = withContext(Dispatchers.IO) {
                 buildMap {
-                    for (target in SearchTarget.entries) {
+                    for (target in targets) {
                         val component = resolveTarget(target)?.component ?: continue
                         try {
                             val icon = packageManager.getActivityIcon(component)
@@ -254,6 +308,54 @@ class SearchActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun searchTargets(): List<SearchTarget> =
+        addedSearchApps().map { it.target }
+
+    private fun addedSearchApps(): List<CustomSearchApp> {
+        val storedPackages = customApps.map { it.target.packageName }.toSet()
+        return builtInSearchApps.filterNot {
+            it.target.packageName in hiddenBuiltIns || it.target.packageName in storedPackages
+        } + customApps
+    }
+
+    private fun addSearchApp(target: SearchTarget, category: SearchCategory) {
+        if (searchTargets().any { it.packageName == target.packageName }) return
+        val entry = CustomSearchApp(target, category)
+        val apps = if (entry in builtInSearchApps) customApps else customApps + entry
+        updateSearchApps(apps, hiddenBuiltIns - target.packageName)
+    }
+
+    private fun removeSearchApp(target: SearchTarget) {
+        val hidden = if (target.isCustom) hiddenBuiltIns else hiddenBuiltIns + target.packageName
+        updateSearchApps(customApps.filterNot { it.target.packageName == target.packageName }, hidden)
+    }
+
+    private fun updateSearchApps(apps: List<CustomSearchApp>, hidden: Set<String>) {
+        customAppStore.save(apps, hidden)
+        customApps = apps
+        hiddenBuiltIns = hidden
+        loadTargetIcons()
+    }
+
+    private suspend fun loadInstalledApps(): List<InstalledSearchApp> = withContext(Dispatchers.IO) {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val iconSize = (40 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        packageManager.queryIntentActivities(launcher, 0)
+            .distinctBy { it.activityInfo.packageName }
+            .filterNot { it.activityInfo.packageName == packageName }
+            .sortedBy { it.activityInfo.packageName == SearchTarget.BILIBILI_ALTERNATE_PACKAGE }
+            .map { activity ->
+                val app = activity.activityInfo.applicationInfo
+                val label = packageManager.getApplicationLabel(app).toString().ifBlank { app.packageName }
+                val icon = activity.loadIcon(packageManager).toBitmap(iconSize, iconSize).asImageBitmap()
+                val target = findBuiltInSearchTarget(app.packageName)
+                    ?: SearchTarget(app.packageName, customLabel = label)
+                InstalledSearchApp(target, icon, app.packageName)
+            }
+            .distinctBy { it.target.packageName }
+            .sortedWith(compareBy(java.text.Collator.getInstance()) { it.target.displayName(this@SearchActivity) })
     }
 
     private fun toggleCategory(category: SearchCategory) {
@@ -311,7 +413,7 @@ class SearchActivity : ComponentActivity() {
     }
 
     private fun showUnavailable(target: SearchTarget) {
-        Toast.makeText(this, getString(R.string.search_unavailable, getString(target.label)),
+        Toast.makeText(this, getString(R.string.search_unavailable, target.displayName(this)),
             Toast.LENGTH_LONG).show()
     }
 
@@ -319,6 +421,7 @@ class SearchActivity : ComponentActivity() {
         internal const val EXTRA_QUERY = "com.example.floatingclock.SEARCH_QUERY"
         private const val KEYWORD = "keyword"
         private const val TARGET = "target"
+        private const val MANAGING_APPS = "managingApps"
         private const val PERMISSION_VISIBLE = "permissionVisible"
         private const val REQUESTED_SETTINGS = "requestedSettings"
         private const val LAYOUT_PREFERENCES = "search_layout"
@@ -335,11 +438,13 @@ private fun SearchScreen(
     autoFocus: Boolean,
     collapsedCategories: Set<SearchCategory>,
     appIcons: Map<SearchTarget, ImageBitmap>,
+    addedApps: List<CustomSearchApp>,
     onKeywordChange: (String) -> Unit,
     onTarget: (SearchTarget) -> Unit,
     onToggleCategory: (SearchCategory) -> Unit,
     onBack: () -> Unit,
     onAssistSettings: () -> Unit,
+    onManageApps: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -369,6 +474,13 @@ private fun SearchScreen(
                 }
                 Text(stringResource(R.string.search_tool), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = {
+                    dismissKeyboard()
+                    onManageApps()
+                }) {
+                    Text(stringResource(R.string.search_manage_apps))
+                }
             }
             OutlinedTextField(
                 value = keyword,
@@ -393,6 +505,7 @@ private fun SearchScreen(
                     for (category in SearchCategory.entries) {
                         SearchGroup(
                             category = category,
+                            targets = addedApps.filter { it.category == category }.map { it.target },
                             expanded = category !in collapsedCategories,
                             appIcons = appIcons,
                             onToggle = { onToggleCategory(category) },
@@ -422,6 +535,7 @@ private fun SearchScreen(
 @Composable
 private fun SearchGroup(
     category: SearchCategory,
+    targets: List<SearchTarget>,
     expanded: Boolean,
     appIcons: Map<SearchTarget, ImageBitmap>,
     onToggle: () -> Unit,
@@ -459,7 +573,7 @@ private fun SearchGroup(
             }
         }
         if (expanded) {
-            for (row in category.targets.chunked(SEARCH_GRID_COLUMNS)) {
+            for (row in targets.chunked(SEARCH_GRID_COLUMNS)) {
                 Row(Modifier.fillMaxWidth()) {
                     for (target in row) {
                         SearchTile(target, appIcons[target], onTarget, Modifier.weight(1f))
@@ -503,7 +617,7 @@ private fun SearchTile(
                 }
             }
             Text(
-                stringResource(target.label),
+                target.displayName(androidx.compose.ui.platform.LocalContext.current),
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -539,7 +653,7 @@ private fun SearchPermissionDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                target?.let { Text(stringResource(it.label), fontWeight = FontWeight.Bold) }
+                target?.let { Text(it.displayName(androidx.compose.ui.platform.LocalContext.current), fontWeight = FontWeight.Bold) }
                 Text(stringResource(when {
                     enabled && !ready && timedOut -> R.string.search_connection_unavailable_body
                     enabled && !ready -> R.string.search_connecting_body
@@ -580,11 +694,13 @@ private fun SearchPreview() {
             autoFocus = false,
             collapsedCategories = emptySet(),
             appIcons = emptyMap(),
+            addedApps = builtInSearchApps,
             onKeywordChange = {},
             onTarget = {},
             onToggleCategory = {},
             onBack = {},
             onAssistSettings = {},
+            onManageApps = {},
         )
     }
 }

@@ -36,4 +36,14 @@
     <string name="search_assist_failed">未能自动完成搜索，请手动继续</string>
     <string name="search_open_settings">打开无障碍设置</string>
     <string name="search_cancel">取消</string>
+    <string name="search_manage_apps">管理 App</string>
+    <string name="search_filter_apps">搜索应用名称或包名</string>
+    <string name="search_add_to">添加到</string>
+    <string name="search_installed_apps">可添加的 App</string>
+    <string name="search_added_apps">已添加 App（%1$d）</string>
+    <string name="search_added_apps_empty">还没有添加 App</string>
+    <string name="search_apps_load_failed">无法读取已安装的应用</string>
+    <string name="search_apps_empty">没有匹配的可添加应用</string>
+    <string name="search_add_app">添加</string>
+    <string name="search_remove_app">移除</string>
 </resources>

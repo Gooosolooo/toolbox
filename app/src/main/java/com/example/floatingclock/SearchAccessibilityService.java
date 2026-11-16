@@ -53,6 +53,7 @@ public class SearchAccessibilityService extends AccessibilityService {
     private final Runnable poll = this::pollTarget;
     private String targetPackage;
     private String keyword;
+    private boolean requireNamedSearchField;
     private long deadline;
     private boolean targetSeen;
     private Step step;
@@ -99,11 +100,11 @@ public class SearchAccessibilityService extends AccessibilityService {
         return (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
-    static boolean requestSearch(String targetPackage, String keyword) {
+    static boolean requestSearch(String targetPackage, String keyword, boolean requireNamedSearchField) {
         if (connectedService == null) {
             return false;
         }
-        connectedService.beginSearch(targetPackage, keyword);
+        connectedService.beginSearch(targetPackage, keyword, requireNamedSearchField);
         return true;
     }
 
@@ -139,10 +140,11 @@ public class SearchAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
-    private void beginSearch(String packageName, String query) {
+    private void beginSearch(String packageName, String query, boolean requireNamedSearchField) {
         clearSearch();
         targetPackage = packageName;
         keyword = query;
+        this.requireNamedSearchField = requireNamedSearchField;
         deadline = SystemClock.uptimeMillis() + TIMEOUT_MILLIS;
         step = Step.FIND_ENTRY;
         lastCheck = "awaiting target window";
@@ -261,7 +263,7 @@ public class SearchAccessibilityService extends AccessibilityService {
         boolean searchLabel = isSearchLabel(text) || isSearchLabel(description) || isSearchLabel(hint);
         if (node.isEditable() && !node.isPassword()) {
             boolean namedSearchField = searchLabel || id.contains("search") || MALL_SEARCH_INPUT.equals(id);
-            if (namedSearchField || (node.isFocused()
+            if (namedSearchField || (!requireNamedSearchField && node.isFocused()
                     && (step != Step.FIND_ENTRY || isFocusedXiaohongshuSearch()))) {
                 boolean verifiedQuery = step == Step.SUBMIT && matchesKeyword(valueOf(node.getText()));
                 controls.input.add(node, verifiedQuery ? 3 : namedSearchField ? 2 : 1);
@@ -271,7 +273,7 @@ public class SearchAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (step == Step.FIND_ENTRY) {
+        if (step == Step.FIND_ENTRY && (!requireNamedSearchField || !SEARCH.equals(text))) {
             addEntry(node, controls.entry, text, description, id, searchLabel);
         }
     }
