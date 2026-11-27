@@ -56,6 +56,31 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".HourglassActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <service
+            android:name=".HourglassService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Tracks user-enabled unlocked screen time and displays an elapsed-time overlay across apps." />
+        </service>
+
+        <service
+            android:name=".HourglassTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tool_hourglass"
+            android:label="@string/hourglass_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
         <receiver android:name=".ShoppingAlarmReceiver" android:exported="false" />
 
         <receiver android:name=".ShoppingWidgetProvider" android:exported="false" android:label="@string/shopping_tool">

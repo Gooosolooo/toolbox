@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hourglass_title">时间沙漏</string>
+    <string name="hourglass_recording">记录手机使用时间</string>
+    <string name="hourglass_status_active">记录中 · 拖动胶囊可移动，长按可隐藏</string>
+    <string name="hourglass_notification_active">正在记录手机使用时间</string>
+    <string name="hourglass_status_starting">正在开启记录…</string>
+    <string name="hourglass_status_stopping">正在停止记录…</string>
+    <string name="hourglass_status_capsule_hidden">计时仍在记录。胶囊将在下次解锁后显示。</string>
+    <string name="hourglass_show_capsule">显示胶囊</string>
+    <string name="hourglass_hide_capsule">隐藏本次胶囊</string>
+    <string name="hourglass_status_inactive">开启后，从解锁到熄屏自动计时。</string>
+    <string name="hourglass_status_interrupted">记录已中断，可以重新开启。</string>
+    <string name="hourglass_status_overlay_missing">计时仍在记录。授予悬浮窗权限后可查看悬浮条。</string>
+    <string name="hourglass_overlay_permission">开启悬浮窗权限</string>
+    <string name="hourglass_start_error">启动失败，请重试。</string>
+    <string name="hourglass_storage_error">暂时无法保存记录。</string>
+    <string name="hourglass_history_error">暂时无法读取记录。</string>
+    <string name="hourglass_history">历史记录</string>
+    <string name="hourglass_history_empty">还没有使用记录。</string>
+    <string name="hourglass_loading">正在读取记录…</string>
+    <string name="hourglass_retry">重试</string>
+    <string name="hourglass_stop">停止记录</string>
+    <string name="hourglass_overlay">本次 %1$s | 累计 %2$s</string>
+    <string name="hourglass_unavailable">—</string>
+    <string name="hourglass_usage_total">总计 %1$s</string>
+    <string name="hourglass_unlock_count">解锁 %1$d 次</string>
+    <string name="hourglass_usage_time_range">%1$s–%2$s</string>
+    <string name="hourglass_continued">跨日续用</string>
+    <string name="hourglass_partial">开始记录时已解锁</string>
+    <string name="hourglass_compact_minutes">%1$d分</string>
+    <string name="hourglass_hours">%1$d小时%2$d分</string>
+    <string name="hourglass_full_duration">%1$d小时%2$d分%3$d秒</string>
+    <string name="hourglass_minutes">%1$d分%2$d秒</string>
+    <string name="hourglass_seconds">%1$d秒</string>
+    <string name="hourglass_short_duration">不到 1 秒</string>
+</resources>

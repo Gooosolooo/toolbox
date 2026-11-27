@@ -1,6 +1,6 @@
 # 实用工具（Toolbox）
 
-一个 Android 工具箱，提供悬浮时钟和搜索直达。工具首页和搜索页使用 Kotlin 与 Jetpack Compose，悬浮窗及桌面组件使用原生 Android API。最低支持 Android 8.0（API 26）。
+一个 Android 工具箱，提供悬浮时钟、搜索直达和时间沙漏等工具。工具首页和搜索页使用 Kotlin 与 Jetpack Compose，悬浮窗及桌面组件使用原生 Android API。最低支持 Android 8.0（API 26）。
 
 ## 悬浮时钟
 
@@ -27,6 +27,15 @@ Chrome Beta 直接打开 Google 搜索。其余入口使用「辅助搜索」尝
 
 辅助搜索仅在用户选定目标后处理本次搜索，不保存搜索历史。Debug 版可在 Logcat 中按 `ToolboxSearchPermission` 过滤，区分系统开关状态和服务连接状态。权限日志不包含搜索词。
 
+## 时间沙漏
+
+从工具首页进入「时间沙漏」，打开「记录手机使用时间」。也可以下拉系统控制中心，在编辑快捷设置时添加「时间沙漏」磁贴，以后直接用磁贴开启或停止计时。
+
+- 解锁后开始本次计时，熄屏后结束并保存。只亮屏查看锁屏时不计时。
+- 授予悬浮窗权限后，胶囊显示「本次」和「累计」。「累计」是今日使用时长，包含正在计时的这一次。未授予悬浮窗权限时，也可以开启计时和查看历史。
+- 拖动胶囊可调整位置，松手后自动保存。原地长按可临时隐藏胶囊，计时继续。下次解锁时会在上次的位置显示，也可以在模块内点击「显示胶囊」立即恢复。
+- 「历史记录」按天显示总时长，点开某天可查看解锁次数和每次使用的起止时间、时长。跨零点时，「本次」继续计时，时长分到两天，解锁次数只记在解锁当天。记录保存在本机。
+
 ## 本地运行
 
 1. 用 Android Studio 打开项目根目录 `Toolbox`。
@@ -43,3 +52,6 @@ Chrome Beta 直接打开 Google 搜索。其余入口使用「辅助搜索」尝
 - [SearchActivity.kt](app/src/main/java/com/example/floatingclock/SearchActivity.kt) — 搜索页、目标选择和权限引导。
 - [SearchAccessibilityService.java](app/src/main/java/com/example/floatingclock/SearchAccessibilityService.java) — 目标 App 内的关键词填写、键盘提交和连接日志。
 - [SearchWidgetProvider.java](app/src/main/java/com/example/floatingclock/SearchWidgetProvider.java) — 桌面搜索组件。
+- [HourglassActivity.kt](app/src/main/java/com/example/floatingclock/HourglassActivity.kt) — 时间沙漏的开关、权限入口和历史记录。
+- [HourglassService.kt](app/src/main/java/com/example/floatingclock/HourglassService.kt) — 前台计时和解锁、熄屏处理。
+- [HourglassTileService.kt](app/src/main/java/com/example/floatingclock/HourglassTileService.kt) — 控制中心的计时磁贴。
