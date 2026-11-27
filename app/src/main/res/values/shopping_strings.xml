@@ -35,6 +35,7 @@
     <string name="shopping_resume">继续</string>
     <string name="shopping_end">结束</string>
     <string name="shopping_drag_timer">拖动倒计时</string>
+    <string name="shopping_cancel_timer">取消本次计时</string>
     <string name="shopping_active_elsewhere">请先结束当前商品的专注</string>
     <string name="shopping_overlay_permission">开启跨 App 悬浮倒计时</string>
     <string name="shopping_mark_done">标记完成</string>

@@ -1,0 +1,28 @@
+<resources>
+    <string name="restock_title">补货</string>
+    <string name="restock_product_note">商品备注 · 自动保存</string>
+    <string name="restock_edit">修改清单</string>
+    <string name="restock_edit_duration_hint">进行中的清单按本轮开启日期重新计算截止日期</string>
+    <string name="restock_query">查询 ↗</string>
+    <string name="restock_create">＋新建清单</string>
+    <string name="restock_empty">把常买的食品、日用品放进不同清单。</string>
+    <string name="restock_name">清单名称</string>
+    <string name="restock_duration">购买期限（天）</string>
+    <string name="restock_duration_hint">开启时计算截止日期</string>
+    <string name="restock_days">%1$d 天</string>
+    <string name="restock_not_started">尚未开启</string>
+    <string name="restock_deadline">%1$s 前买完</string>
+    <string name="restock_due_today">今天买完</string>
+    <string name="restock_overdue">已超期 %1$d 天</string>
+    <string name="restock_finished">本轮已完成 · %1$s</string>
+    <string name="restock_progress">已买 %1$d / %2$d 件</string>
+    <string name="restock_add_product">＋添加商品</string>
+    <string name="restock_no_products">添加商品后即可开启这一轮。</string>
+    <string name="restock_start">开启这一轮</string>
+    <string name="restock_restart">再次开启</string>
+    <string name="restock_back">返回补货清单</string>
+    <string name="restock_delete">删除清单</string>
+    <string name="restock_delete_confirm">删除清单「%1$s」？</string>
+    <string name="restock_remove">移除</string>
+    <string name="restock_remove_confirm">移除「%1$s」？</string>
+</resources>

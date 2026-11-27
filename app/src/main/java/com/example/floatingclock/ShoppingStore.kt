@@ -53,6 +53,7 @@ internal data class ShoppingSession(
 internal data class ShoppingState(
     val items: List<ShoppingItem> = emptyList(),
     val session: ShoppingSession? = null,
+    val restockLists: List<RestockList> = emptyList(),
 ) {
     fun updateItem(id: String, update: (ShoppingItem) -> ShoppingItem): ShoppingState =
         copy(items = items.map { if (it.id == id) update(it) else it })
@@ -60,7 +61,12 @@ internal data class ShoppingState(
     fun settle(seconds: Long): ShoppingState {
         val active = session ?: return this
         val record = ShoppingRecord(active.id, active.startedAt, seconds)
-        return updateItem(active.itemId) { it.copy(records = listOf(record) + it.records) }.copy(session = null)
+        return updateItem(active.itemId) { it.copy(records = listOf(record) + it.records) }.copy(
+            session = null,
+            restockLists = restockLists.map {
+                if (it.id == active.itemId) it.copy(records = listOf(record) + it.records) else it
+            },
+        )
     }
 }
 
@@ -110,6 +116,9 @@ private fun encode(state: ShoppingState): String {
     val items = JSONArray()
     state.items.forEach { items.put(it.toShoppingJson()) }
     val result = JSONObject().put("items", items)
+    val lists = JSONArray()
+    state.restockLists.forEach { lists.put(it.toRestockJson()) }
+    result.put("restockLists", lists)
     state.session?.let { session ->
         result.put("session", JSONObject().put("id", session.id).put("itemId", session.itemId)
             .put("name", session.name).put("startedAt", session.startedAt).put("duration", session.duration)
@@ -152,7 +161,8 @@ private fun decode(source: String?): ShoppingState {
             it.getLong("startedAt"), it.getLong("duration"), it.getLong("deadline"), it.getLong("deadlineWall"),
             it.optInt("bootCount", -1), it.optLong("pausedRemaining", -1).takeIf { remaining -> remaining >= 0 })
     }
-    return ShoppingState(items, session)
+    val lists = state.optJSONArray("restockLists")?.objects()?.map { it.toRestockList() }.orEmpty()
+    return ShoppingState(items, session, lists)
 }
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }

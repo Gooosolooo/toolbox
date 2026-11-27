@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object ShoppingBackup {
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION = 2
 
     suspend fun export(resolver: ContentResolver, destination: Uri, store: ShoppingStore) = withContext(Dispatchers.IO) {
         val backup = snapshot(store.state.value, store.bootCount)
@@ -46,6 +46,9 @@ internal object ShoppingBackup {
             .put("version", FORMAT_VERSION)
             .put("exportedAt", exportedAt.toString())
             .put("items", items)
+            .put("restockLists", JSONArray().apply {
+                state.restockLists.forEach { put(it.toRestockJson()) }
+            })
             .put("activeSession", activeSession ?: JSONObject.NULL)
     }
 }

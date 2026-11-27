@@ -16,9 +16,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -148,6 +150,23 @@ class ShoppingActivity : ComponentActivity() {
                                 state.items,
                                 onSelect = { selectedId = it },
                                 onTemporary = { name, minutes -> requestFocus(FocusRequest("", name, minutes, false)) },
+                                restockLists = state.restockLists,
+                                onRestock = { action ->
+                                    mutate { current ->
+                                        val updated = current.applyRestock(action, LocalDate.now())
+                                        val session = updated.session
+                                        val wasRestock = current.restockLists.any { it.id == session?.itemId }
+                                        val stillActive = updated.restockLists.any { it.id == session?.itemId && it.active }
+                                        if (session != null && wasRestock && !stillActive) {
+                                            updated.settle(elapsedSeconds(session, store.bootCount))
+                                        } else updated
+                                    }
+                                },
+                                onRestockFocus = { id, name, minutes, query ->
+                                    requestFocus(FocusRequest(id, name, minutes, query, restock = true))
+                                },
+                                activeSession = state.session,
+                                requestedRestockId = selectedId?.takeIf { id -> state.restockLists.any { it.id == id } },
                             )
                         }
                     }
@@ -274,6 +293,9 @@ class ShoppingActivity : ComponentActivity() {
                     val state = if (current != null && current.remaining(store.bootCount) == 0L) {
                         original.settle(current.duration / SECOND_MS)
                     } else original
+                    if (request.restock && state.restockLists.none { it.id == request.itemId && it.active }) {
+                        return@change state
+                    }
                     if (state.session?.let { it.itemId != request.itemId } == true) return@change state
                     val duration = request.minutes * MINUTE_MS
                     val now = System.currentTimeMillis()
@@ -339,7 +361,13 @@ class ShoppingActivity : ComponentActivity() {
         Toast.makeText(this, R.string.shopping_save_error, Toast.LENGTH_SHORT).show()
     }
 
-    private data class FocusRequest(val itemId: String, val name: String, val minutes: Int, val priceStage: Boolean)
+    private data class FocusRequest(
+        val itemId: String,
+        val name: String,
+        val minutes: Int,
+        val priceStage: Boolean,
+        val restock: Boolean = false,
+    )
 
     companion object {
         internal const val EXTRA_ITEM = "com.example.floatingclock.SHOPPING_ITEM"
@@ -443,7 +471,14 @@ private fun ShoppingInAppTimer(
         }
     }
     Surface(modifier.alpha(0.5f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.combinedClickable(
+                onClick = {},
+                onLongClickLabel = stringResource(R.string.shopping_cancel_timer),
+                onLongClick = { onAction(ShoppingNotifications.ACTION_CANCEL) },
+            ).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60))
             IconButton(onClick = { onAction(ShoppingNotifications.ACTION_PAUSE) }) {
                 val paused = session.pausedRemaining != null
@@ -459,20 +494,42 @@ private fun ShoppingInAppTimer(
 }
 
 @Composable
-private fun ShoppingList(items: List<ShoppingItem>, onSelect: (String) -> Unit, onTemporary: (String, Int) -> Unit) {
-    val pagerState = rememberPagerState { 2 }
+private fun ShoppingList(
+    items: List<ShoppingItem>,
+    onSelect: (String) -> Unit,
+    onTemporary: (String, Int) -> Unit,
+    restockLists: List<RestockList> = emptyList(),
+    onRestock: (RestockAction) -> Unit = {},
+    onRestockFocus: (String, String, Int, Boolean) -> Unit = { _, _, _, _ -> },
+    activeSession: ShoppingSession? = null,
+    requestedRestockId: String? = null,
+) {
+    val pagerState = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(requestedRestockId) {
+        if (requestedRestockId != null) pagerState.scrollToPage(2)
+    }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            today = LocalDate.now()
+            delay(60_000)
+        }
+    }
     var temporary by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf(DEFAULT_MINUTES.toString()) }
     val duration = minutes.toIntOrNull()?.takeIf { it in 1..MAX_MINUTES }
     Column(Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShoppingStatusChip(R.string.shopping_pending, selected = pagerState.currentPage == 0) {
                 scope.launch { pagerState.animateScrollToPage(0) }
             }
             ShoppingStatusChip(R.string.shopping_completed, selected = pagerState.currentPage == 1) {
                 scope.launch { pagerState.animateScrollToPage(1) }
+            }
+            ShoppingStatusChip(R.string.restock_title, selected = pagerState.currentPage == 2) {
+                scope.launch { pagerState.animateScrollToPage(2) }
             }
         }
         HorizontalPager(
@@ -480,8 +537,15 @@ private fun ShoppingList(items: List<ShoppingItem>, onSelect: (String) -> Unit, 
             modifier = Modifier.fillMaxWidth().weight(1f),
             verticalAlignment = Alignment.Top,
         ) { page ->
-            val done = page == 1
-            ShoppingListPage(items.filter { it.done == done }, done, onSelect, onStart = { temporary = true })
+            if (page == 2) {
+                RestockScreen(
+                    restockLists, today, onRestock, enabled = pagerState.currentPage == 2,
+                    onFocus = onRestockFocus, activeSession = activeSession, requestedId = requestedRestockId,
+                )
+            } else {
+                val done = page == 1
+                ShoppingListPage(items.filter { it.done == done }, done, onSelect, onStart = { temporary = true })
+            }
         }
     }
     if (temporary) AlertDialog(

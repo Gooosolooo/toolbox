@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -97,6 +98,7 @@ class ShoppingTimerService : Service() {
             when (intent.action) {
                 ShoppingNotifications.ACTION_PAUSE -> modifyTimer(pausing = true)
                 ShoppingNotifications.ACTION_END -> modifyTimer(pausing = false)
+                ShoppingNotifications.ACTION_CANCEL -> modifyTimer(pausing = false, cancel = true)
             }
         }
         return START_STICKY
@@ -142,6 +144,7 @@ class ShoppingTimerService : Service() {
         panel.addView(pause)
         panel.addView(stop)
         installDrag(clock, panel, params)
+        installDrag(panel, panel, params)
         try {
             windowManager.addView(panel, params)
             overlay = panel
@@ -176,9 +179,24 @@ class ShoppingTimerService : Service() {
         var initialY = 0
         var touchX = 0f
         var touchY = 0f
+        var cancelled = false
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = true
+
+            override fun onLongPress(event: MotionEvent) {
+                cancelled = true
+                handle.performLongClick()
+            }
+        })
+        handle.setOnLongClickListener {
+            modifyTimer(pausing = false, cancel = true)
+            true
+        }
         handle.setOnTouchListener { view, event ->
+            gestures.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cancelled = false
                     initialX = params.x
                     initialY = params.y
                     touchX = event.rawX
@@ -186,6 +204,7 @@ class ShoppingTimerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (cancelled) return@setOnTouchListener true
                     val metrics = resources.displayMetrics
                     params.x = (initialX + (event.rawX - touchX).toInt())
                         .coerceIn(0, (metrics.widthPixels - panel.width).coerceAtLeast(0))
@@ -195,14 +214,17 @@ class ShoppingTimerService : Service() {
                     position = params.x to params.y
                     true
                 }
-                MotionEvent.ACTION_UP -> view.performClick().let { true }
+                MotionEvent.ACTION_UP -> {
+                    if (!cancelled) view.performClick()
+                    true
+                }
                 MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }
     }
 
-    private fun modifyTimer(pausing: Boolean) {
+    private fun modifyTimer(pausing: Boolean, cancel: Boolean = false) {
         val id = store.state.value.session?.id ?: return
         scope.launch {
             try {
@@ -211,6 +233,7 @@ class ShoppingTimerService : Service() {
                     if (session?.id != id) return@change state
                     val remaining = session.remaining(store.bootCount)
                     when {
+                        cancel -> state.copy(session = null)
                         remaining == 0L -> state
                         !pausing -> state.settle(elapsedSeconds(session, store.bootCount))
                         session.pausedRemaining == null -> state.copy(session = session.copy(pausedRemaining = remaining))
@@ -292,6 +315,7 @@ internal object ShoppingNotifications {
     const val EXTRA_SESSION = "com.example.floatingclock.SHOPPING_SESSION"
     const val ACTION_PAUSE = "com.example.floatingclock.SHOPPING_PAUSE"
     const val ACTION_END = "com.example.floatingclock.SHOPPING_END"
+    const val ACTION_CANCEL = "com.example.floatingclock.SHOPPING_CANCEL"
     private const val FINISHED_ID = 4202
     private const val ACTIVE_CHANNEL = "shopping_active"
     private const val FINISHED_CHANNEL = "shopping_finished"
