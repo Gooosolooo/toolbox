@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                         onShoppingClick = { startActivity(Intent(this@MainActivity, ShoppingActivity::class.java)) },
                         onHourglassClick = { startActivity(Intent(this@MainActivity, HourglassActivity::class.java)) },
                         onRoutinesClick = { startActivity(Intent(this@MainActivity, RoutinesActivity::class.java)) },
+                        onExchangeClick = { startActivity(Intent(this@MainActivity, ExchangeActivity::class.java)) },
                         exporting = exporting,
                         onBackupClick = ::chooseBackupLocation,
                     )
@@ -171,6 +172,7 @@ private fun ToolboxScreen(
     onShoppingClick: () -> Unit,
     onHourglassClick: () -> Unit,
     onRoutinesClick: () -> Unit,
+    onExchangeClick: () -> Unit,
     exporting: Boolean,
     onBackupClick: () -> Unit,
 ) {
@@ -190,6 +192,7 @@ private fun ToolboxScreen(
                 Triple(R.string.shopping_tool, R.drawable.ic_tool_shopping, onShoppingClick),
                 Triple(R.string.hourglass_title, R.drawable.ic_tool_hourglass, onHourglassClick),
                 Triple(R.string.routines_title, R.drawable.ic_tool_routines, onRoutinesClick),
+                Triple(R.string.exchange_title, R.drawable.ic_tool_exchange, onExchangeClick),
             )
             Column(
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
@@ -260,7 +263,7 @@ private fun ToolboxPreview() {
     ToolboxTheme {
         ToolboxScreen(
             onClockClick = {}, onSearchClick = {}, onShoppingClick = {}, onHourglassClick = {},
-            onRoutinesClick = {}, exporting = false, onBackupClick = {},
+            onRoutinesClick = {}, onExchangeClick = {}, exporting = false, onBackupClick = {},
         )
     }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exchange_title">汇率查询</string>
+    <string name="exchange_back">返回</string>
+    <string name="exchange_add_favorite">收藏当前货币对</string>
+    <string name="exchange_remove_favorite">取消收藏当前货币对</string>
+    <string name="exchange_swap">交换币种</string>
+    <string name="exchange_choose_currency">选择币种</string>
+    <string name="exchange_select_named_currency">选择币种，当前为%1$s %2$s</string>
+    <string name="exchange_search_currency">搜索币种或代码</string>
+    <string name="exchange_search_empty">没有匹配的币种</string>
+    <string name="exchange_selected">已选</string>
+    <string name="exchange_amount">%1$s 金额</string>
+    <string name="exchange_pair">%1$s → %2$s</string>
+    <string name="exchange_currency_label">%1$s · %2$s</string>
+    <string name="exchange_rate">1 %1$s ≈ %2$s %3$s</string>
+    <string name="exchange_reference_date">参考汇率 · %1$s · Frankfurter</string>
+    <string name="exchange_cached_date">缓存汇率 · %1$s · Frankfurter</string>
+    <string name="exchange_loading">正在查询汇率…</string>
+    <string name="exchange_failed">暂时无法获取汇率</string>
+    <string name="exchange_refresh">刷新</string>
+    <string name="exchange_retry">重试</string>
+    <string name="exchange_replace_favorite">替换一个收藏</string>
+    <string name="exchange_replace_message">已收藏 %1$d 个货币对。选择一个替换为 %2$s。</string>
+    <string name="exchange_cancel">取消</string>
+</resources>
