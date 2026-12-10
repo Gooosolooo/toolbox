@@ -1,10 +1,7 @@
 <resources>
     <string name="shopping_tool">购物</string>
-    <string name="shopping_more">更多操作</string>
-    <string name="shopping_export_backup">导出备份</string>
-    <string name="shopping_backup_filename">Toolbox-购物备份-%1$s.json</string>
-    <string name="shopping_backup_saved">购物备份已导出</string>
-    <string name="shopping_backup_error">备份导出失败，请重新选择保存位置</string>
+    <string name="shopping_trash">回收站</string>
+    <string name="shopping_move_trash">移入回收站</string>
     <string name="shopping_add">＋想买</string>
     <string name="shopping_view_list">查看清单</string>
     <string name="shopping_name">商品名</string>

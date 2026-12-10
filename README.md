@@ -29,12 +29,17 @@ Chrome Beta 直接打开 Google 搜索。其余入口使用「辅助搜索」尝
 
 ## 时间沙漏
 
-从工具首页进入「时间沙漏」，打开「记录手机使用时间」。也可以下拉系统控制中心，在编辑快捷设置时添加「时间沙漏」磁贴，以后直接用磁贴开启或停止计时。
+从工具首页进入「时间沙漏」，点「社媒」「游戏」等模块开始计时。可以添加自定义模块，名称为 1–4 个汉字。桌面也可以添加「时间沙漏」小组件，为四格选择常用模块，点模块名称即可打开时间沙漏并开始计时。
 
-- 解锁后开始本次计时，熄屏后结束并保存。只亮屏查看锁屏时不计时。
-- 授予悬浮窗权限后，胶囊显示「本次」和「累计」。「累计」是今日使用时长，包含正在计时的这一次。未授予悬浮窗权限时，也可以开启计时和查看历史。
-- 拖动胶囊可调整位置，松手后自动保存。原地长按可临时隐藏胶囊，计时继续。下次解锁时会在上次的位置显示，也可以在模块内点击「显示胶囊」立即恢复。
-- 「历史记录」按天显示总时长，点开某天可查看解锁次数和每次使用的起止时间、时长。跨零点时，「本次」继续计时，时长分到两天，解锁次数只记在解锁当天。记录保存在本机。
+- 点「结束」或熄屏会结束本次计时。切换模块时，先保存上一段，再开始新一段。再次解锁后需要手动选择模块。
+- 授予悬浮窗权限后，胶囊显示「本次 12:35 | 社媒 48分钟」这类信息，右侧为当前模块当天的累计时长，包含正在计时的这一段。没有悬浮窗权限也能计时和查看统计。
+- 拖动胶囊可调整并保存位置。原地长按只隐藏胶囊，计时继续。可在页面点击「显示胶囊」，开始新的计时也会显示胶囊。
+- 「统计数据」按天显示总时长。点开某天可查看各模块的用时柱状图和占比饼图。跨零点的计时按日期拆分，记录保存在本机。
+- 从旧版升级时，时间沙漏的旧解锁记录会清除。购买清单、补货和购买专注记录仍由购买工具独立管理。
+
+## 导出备份
+
+在工具箱首页点「导出备份」，选择保存位置。一次导出生成一份 JSON，包含购买清单、补货清单、商品备注、购买专注记录，以及时间沙漏的自定义模块和计时记录。正在进行的计时保存截至导出时的进度，并继续运行。目前支持导出。
 
 ## 本地运行
 
@@ -52,6 +57,7 @@ Chrome Beta 直接打开 Google 搜索。其余入口使用「辅助搜索」尝
 - [SearchActivity.kt](app/src/main/java/com/example/floatingclock/SearchActivity.kt) — 搜索页、目标选择和权限引导。
 - [SearchAccessibilityService.java](app/src/main/java/com/example/floatingclock/SearchAccessibilityService.java) — 目标 App 内的关键词填写、键盘提交和连接日志。
 - [SearchWidgetProvider.java](app/src/main/java/com/example/floatingclock/SearchWidgetProvider.java) — 桌面搜索组件。
-- [HourglassActivity.kt](app/src/main/java/com/example/floatingclock/HourglassActivity.kt) — 时间沙漏的开关、权限入口和历史记录。
-- [HourglassService.kt](app/src/main/java/com/example/floatingclock/HourglassService.kt) — 前台计时和解锁、熄屏处理。
-- [HourglassTileService.kt](app/src/main/java/com/example/floatingclock/HourglassTileService.kt) — 控制中心的计时磁贴。
+- [HourglassActivity.kt](app/src/main/java/com/example/floatingclock/HourglassActivity.kt) — 模块选择、计时操作和统计入口。
+- [HourglassService.kt](app/src/main/java/com/example/floatingclock/HourglassService.kt) — 前台计时、胶囊更新和熄屏处理。
+- [HourglassWidgetProvider.kt](app/src/main/java/com/example/floatingclock/HourglassWidgetProvider.kt) — 桌面四格组件及模块配置。
+- [HourglassCharts.kt](app/src/main/java/com/example/floatingclock/HourglassCharts.kt) — 单日用时和占比图表。

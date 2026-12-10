@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="routines_title">SOPs</string>
+    <string name="routines_back">返回</string>
+    <string name="routines_edit">编辑</string>
+    <string name="routines_create">新建 SOP</string>
+    <string name="routines_name">SOP 名称</string>
+    <string name="routines_steps">步骤（%1$d）</string>
+    <string name="routines_step_description">步骤描述</string>
+    <string name="routines_options">SOP 操作</string>
+    <string name="routines_step_options">第 %1$d 步操作</string>
+    <string name="routines_required_hint">请填写 SOP 名称和每个步骤的描述。</string>
+    <string name="routines_discard_title">放弃本次修改？</string>
+    <string name="routines_discard_message">本次编辑尚未保存，返回后这些修改将丢失。</string>
+    <string name="routines_discard">放弃修改</string>
+    <string name="routines_delete">删除流程</string>
+    <string name="routines_delete_prompt">删除此流程及全部步骤？此操作无法撤销。</string>
+    <string name="routines_reset">重新开始</string>
+    <string name="routines_reset_prompt">清空本次勾选？步骤内容和顺序会保留。</string>
+    <string name="routines_confirm">确定</string>
+    <string name="routines_cancel">取消</string>
+    <string name="routines_save">保存</string>
+    <string name="routines_ok">知道了</string>
+    <string name="routines_retry">重试</string>
+    <string name="routines_empty">创建一套流程，照着步骤慢慢完成。</string>
+    <string name="routines_no_steps">还没有步骤，先添加第一步。</string>
+    <string name="routines_add_step">添加步骤</string>
+    <string name="routines_remove">删除</string>
+    <string name="routines_move_up">上移</string>
+    <string name="routines_move_down">下移</string>
+    <string name="routines_progress">已完成 %1$d/%2$d 步骤</string>
+    <string name="routines_completed">本次完成</string>
+    <string name="routines_step_done">已完成</string>
+    <string name="routines_step_pending">未完成</string>
+    <string name="routines_complete_all">全部完成</string>
+    <string name="routines_load_error">读取失败，原有数据未更改。请重试。</string>
+    <string name="routines_save_error">保存失败，本次操作尚未生效，请重试。</string>
+    <string name="routines_save_failed">保存失败</string>
+    <color name="routines_completed_fill">#C6D9BE</color>
+    <color name="routines_completed_ink">#304B34</color>
+</resources>

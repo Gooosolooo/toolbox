@@ -1,7 +1,6 @@
 package com.example.floatingclock
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -40,8 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +69,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -86,7 +85,6 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import org.json.JSONException
 
 class ShoppingActivity : ComponentActivity() {
     private val store by lazy { ShoppingStore.get(this) }
@@ -94,15 +92,11 @@ class ShoppingActivity : ComponentActivity() {
     private var showingAdd by mutableStateOf(false)
     private var overlayEnabled by mutableStateOf(false)
     private var adding by mutableStateOf(false)
-    private var exporting by mutableStateOf(false)
     private var focusRequest: FocusRequest? = null
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         val request = focusRequest
         focusRequest = null
         request?.let(::beginFocus)
-    }
-    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) exportBackup(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,7 +123,6 @@ class ShoppingActivity : ComponentActivity() {
                         },
                         onBack = back,
                         onAdd = if (showingAdd) null else ({ showingAdd = true }),
-                        onExport = if (!showingAdd && item == null && !exporting) ::chooseBackupLocation else null,
                     ) {
                         when {
                             showingAdd -> ShoppingQuickAdd(adding, ::addItem)
@@ -143,7 +136,8 @@ class ShoppingActivity : ComponentActivity() {
                                     requestFocus(FocusRequest(item.id, item.name, minutes, priceStage))
                                 },
                                 onEdit = { edit -> mutate { it.updateItem(item.id, edit) } },
-                                onComplete = { complete(item.id, !item.done) },
+                                onComplete = { complete(item.id, !item.done && !item.trashed) },
+                                onTrash = { complete(item.id, done = false, trashed = true) },
                                 onDelete = { delete(item.id) },
                             )
                             else -> ShoppingList(
@@ -192,37 +186,6 @@ class ShoppingActivity : ComponentActivity() {
         setIntent(intent)
         selectedId = intent.getStringExtra(EXTRA_ITEM)
         showingAdd = intent.getBooleanExtra(EXTRA_ADD, false)
-    }
-
-    private fun chooseBackupLocation() {
-        try {
-            createBackup.launch(getString(R.string.shopping_backup_filename, LocalDate.now().toString()))
-        } catch (exception: ActivityNotFoundException) {
-            showBackupError(exception)
-        }
-    }
-
-    private fun exportBackup(destination: Uri) {
-        exporting = true
-        lifecycleScope.launch {
-            try {
-                ShoppingBackup.export(contentResolver, destination, store)
-                Toast.makeText(this@ShoppingActivity, R.string.shopping_backup_saved, Toast.LENGTH_SHORT).show()
-            } catch (exception: IOException) {
-                showBackupError(exception)
-            } catch (exception: SecurityException) {
-                showBackupError(exception)
-            } catch (exception: JSONException) {
-                showBackupError(exception)
-            } finally {
-                exporting = false
-            }
-        }
-    }
-
-    private fun showBackupError(exception: Exception) {
-        android.util.Log.w("ShoppingActivity", "Shopping backup export failed", exception)
-        Toast.makeText(this, R.string.shopping_backup_error, Toast.LENGTH_LONG).show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -296,6 +259,7 @@ class ShoppingActivity : ComponentActivity() {
                     if (request.restock && state.restockLists.none { it.id == request.itemId && it.active }) {
                         return@change state
                     }
+                    if (state.items.any { it.id == request.itemId && (it.done || it.trashed) }) return@change state
                     if (state.session?.let { it.itemId != request.itemId } == true) return@change state
                     val duration = request.minutes * MINUTE_MS
                     val now = System.currentTimeMillis()
@@ -329,11 +293,11 @@ class ShoppingActivity : ComponentActivity() {
         }
     }
 
-    private fun complete(id: String, done: Boolean) {
+    private fun complete(id: String, done: Boolean, trashed: Boolean = false) {
         mutate(onSaved = { selectedId = null }) { current ->
             val session = current.session
             val settled = if (session?.itemId == id) current.settle(elapsedSeconds(session, store.bootCount)) else current
-            settled.updateItem(id) { it.copy(done = done) }
+            settled.updateItem(id) { it.copy(done = done, trashed = trashed) }
         }
     }
 
@@ -391,7 +355,6 @@ private fun ShoppingScaffold(
     title: Int,
     onBack: () -> Unit,
     onAdd: (() -> Unit)?,
-    onExport: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -405,28 +368,8 @@ private fun ShoppingScaffold(
                 if (onAdd != null) OutlinedButton(onClick = onAdd, shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.shopping_add))
                 }
-                if (onExport != null) ShoppingBackupMenu(onExport)
             }
             content()
-        }
-    }
-}
-
-@Composable
-private fun ShoppingBackupMenu(onExport: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(painterResource(R.drawable.ic_tool_more), stringResource(R.string.shopping_more))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.shopping_export_backup)) },
-                onClick = {
-                    expanded = false
-                    onExport()
-                },
-            )
         }
     }
 }
@@ -504,7 +447,7 @@ private fun ShoppingList(
     activeSession: ShoppingSession? = null,
     requestedRestockId: String? = null,
 ) {
-    val pagerState = rememberPagerState { 3 }
+    val pagerState = rememberPagerState { 4 }
     val scope = rememberCoroutineScope()
     LaunchedEffect(requestedRestockId) {
         if (requestedRestockId != null) pagerState.scrollToPage(2)
@@ -531,6 +474,9 @@ private fun ShoppingList(
             ShoppingStatusChip(R.string.restock_title, selected = pagerState.currentPage == 2) {
                 scope.launch { pagerState.animateScrollToPage(2) }
             }
+            ShoppingStatusChip(R.string.shopping_trash, selected = pagerState.currentPage == 3) {
+                scope.launch { pagerState.animateScrollToPage(3) }
+            }
         }
         HorizontalPager(
             state = pagerState,
@@ -544,7 +490,8 @@ private fun ShoppingList(
                 )
             } else {
                 val done = page == 1
-                ShoppingListPage(items.filter { it.done == done }, done, onSelect, onStart = { temporary = true })
+                val visible = items.filter { if (page == 3) it.trashed else !it.trashed && it.done == done }
+                ShoppingListPage(visible, page == 0, onSelect, onStart = { temporary = true })
             }
         }
     }
@@ -574,9 +521,9 @@ private fun ShoppingList(
 }
 
 @Composable
-private fun ShoppingListPage(items: List<ShoppingItem>, done: Boolean, onSelect: (String) -> Unit, onStart: () -> Unit) {
+private fun ShoppingListPage(items: List<ShoppingItem>, showTemporary: Boolean, onSelect: (String) -> Unit, onStart: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!done) TextButton(onClick = onStart) { Text(stringResource(R.string.shopping_temporary)) }
+        if (showTemporary) TextButton(onClick = onStart) { Text(stringResource(R.string.shopping_temporary)) }
         if (items.isEmpty()) Text(stringResource(R.string.shopping_empty))
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items, key = ShoppingItem::id) { item ->
@@ -587,7 +534,7 @@ private fun ShoppingListPage(items: List<ShoppingItem>, done: Boolean, onSelect:
                     ) {
                         Text(item.name, Modifier.weight(1f))
                         val status = when {
-                            item.done -> stringResource(
+                            item.done || item.trashed -> stringResource(
                                 R.string.shopping_total,
                                 durationLabel(item.records.sumOf { it.seconds }),
                             )
@@ -630,6 +577,7 @@ private fun ShoppingDetail(
     onFocus: (Boolean, Int) -> Unit,
     onEdit: ((ShoppingItem) -> ShoppingItem) -> Unit,
     onComplete: () -> Unit,
+    onTrash: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var minutes by rememberSaveable(item.id) { mutableStateOf(DEFAULT_MINUTES.toString()) }
@@ -647,7 +595,7 @@ private fun ShoppingDetail(
                 Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { rename = true }) { Text(stringResource(R.string.shopping_rename)) }
             }
-            if (!item.done) {
+            if (!item.done && !item.trashed) {
                 OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) },
                     label = { Text(stringResource(R.string.shopping_duration)) }, singleLine = true,
                     enabled = !active, isError = duration == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -660,7 +608,7 @@ private fun ShoppingDetail(
             }, label = { Text(stringResource(R.string.shopping_budget)) }, singleLine = true,
                 suffix = { Text(stringResource(R.string.shopping_yuan)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            if (!item.done) {
+            if (!item.done && !item.trashed) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { noteExpanded = true; onFocus(false, duration ?: DEFAULT_MINUTES) },
@@ -680,16 +628,28 @@ private fun ShoppingDetail(
             OutlinedButton(onClick = { history = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.shopping_total, item.records.sumOf { it.seconds }.let { durationLabel(it) }))
             }
-            if (!overlayEnabled && !item.done) TextButton(onClick = onOverlay) {
+            if (!overlayEnabled && !item.done && !item.trashed) TextButton(onClick = onOverlay) {
                 Text(stringResource(R.string.shopping_overlay_permission))
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.shopping_delete)) }
             Spacer(Modifier.weight(1f))
-            if (item.done) OutlinedButton(onClick = onComplete) { Text(stringResource(R.string.shopping_restore)) }
-            else Button(onClick = onComplete, shape = MaterialTheme.shapes.medium) {
-                Icon(painterResource(R.drawable.ic_shopping_done), stringResource(R.string.shopping_mark_done))
+            if (item.done || item.trashed) OutlinedButton(onClick = onComplete) {
+                Text(stringResource(R.string.shopping_restore))
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onTrash, shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorResource(R.color.shopping_trash_fill),
+                        contentColor = colorResource(R.color.shopping_trash_ink),
+                    ),
+                ) {
+                    Icon(painterResource(R.drawable.ic_shopping_discard), stringResource(R.string.shopping_move_trash))
+                }
+                Button(onClick = onComplete, shape = MaterialTheme.shapes.medium) {
+                    Icon(painterResource(R.drawable.ic_shopping_done), stringResource(R.string.shopping_mark_done))
+                }
             }
         }
     }
@@ -787,7 +747,7 @@ private fun durationLabel(seconds: Long): String =
 @Composable
 private fun ShoppingPreview() {
     ToolboxTheme {
-        ShoppingScaffold(R.string.shopping_tool, {}, {}, onExport = {}) {
+        ShoppingScaffold(R.string.shopping_tool, {}, {}) {
             ShoppingList(listOf(ShoppingItem(name = "厕所除臭"), ShoppingItem(name = "牙膏", budget = "35")), {}, { _, _ -> })
         }
     }
@@ -801,7 +761,7 @@ private fun ShoppingDetailPreview() {
             ShoppingDetail(
                 item = ShoppingItem(name = "厕所除臭", note = "希望减少异味，能接受轻微香味", budget = "35"),
                 active = false, overlayEnabled = true, dateText = { "" }, onOverlay = {},
-                onFocus = { _, _ -> }, onEdit = {}, onComplete = {}, onDelete = {},
+                onFocus = { _, _ -> }, onEdit = {}, onComplete = {}, onTrash = {}, onDelete = {},
             )
         }
     }

@@ -18,22 +18,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,7 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -50,24 +57,28 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class HourglassActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[HourglassViewModel::class.java] }
     private val store by lazy { HourglassStore.get(this) }
     private var overlayAllowed by mutableStateOf(false)
-    private var startFailed by mutableStateOf(false)
-    private var startFromTile = false
+    private var shortcutOpenCount by mutableIntStateOf(0)
+    private var widgetStart: Job? = null
     private val overlaySettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         overlayAllowed = Settings.canDrawOverlays(this)
     }
@@ -76,34 +87,45 @@ class HourglassActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableToolboxEdgeToEdge()
-        readTileRequest(intent)
         setContent {
             ToolboxTheme {
                 val history by model.history.collectAsStateWithLifecycle()
-                val enabled by store.enabled.collectAsStateWithLifecycle()
+                val modules by store.modules.collectAsStateWithLifecycle()
                 val recording by store.recording.collectAsStateWithLifecycle()
-                val capsuleHidden by store.capsuleHidden.collectAsStateWithLifecycle()
+                val live by store.live.collectAsStateWithLifecycle()
+                val hidden by store.capsuleHidden.collectAsStateWithLifecycle()
+                val startError by store.startError.collectAsStateWithLifecycle()
                 val storageError by store.storageError.collectAsStateWithLifecycle()
                 var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
-                val selected = history.days.firstOrNull { it.date.toString() == selectedDate }
+                var showAdd by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(shortcutOpenCount) {
+                    if (shortcutOpenCount > 0) {
+                        selectedDate = null
+                        showAdd = false
+                    }
+                }
                 BackHandler(selectedDate != null) { selectedDate = null }
                 HourglassScreen(
-                    history = history,
-                    day = selected,
-                    showingDetail = selectedDate != null,
-                    enabled = enabled,
-                    recording = recording,
-                    overlayAllowed = overlayAllowed,
-                    capsuleHidden = capsuleHidden,
-                    startFailed = startFailed,
-                    storageError = storageError,
+                    state = HourglassScreenState(
+                        history, modules, recording, live, overlayAllowed, hidden, startError, storageError,
+                    ),
+                    selectedDate = selectedDate,
                     onBack = { if (selectedDate != null) selectedDate = null else finish() },
-                    onToggle = ::setRecording,
+                    onSelectModule = { startModule(it, requestNotifications = true) },
+                    onStop = store::stopRecording,
+                    onAddModule = { showAdd = true },
                     onGrantOverlay = ::openOverlaySettings,
                     onShowCapsule = { store.capsuleHidden.value = false },
                     onDayClick = { selectedDate = it.toString() },
                     onRetry = model::refresh,
                 )
+                if (showAdd) {
+                    AddHourglassModuleDialog(
+                        modules = modules,
+                        onDismiss = { showAdd = false },
+                        onAdd = { if (store.addModule(it)) showAdd = false },
+                    )
+                }
             }
         }
     }
@@ -112,33 +134,36 @@ class HourglassActivity : ComponentActivity() {
         super.onResume()
         overlayAllowed = Settings.canDrawOverlays(this)
         model.refresh()
-        if (startFromTile) {
-            startFromTile = false
-            startFailed = !store.startRecording()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        val request = intent
+        val module = request.getStringExtra(EXTRA_WIDGET_MODULE) ?: return
+        widgetStart = lifecycleScope.launch {
+            store.recording.first { it == HourglassRecording.RUNNING || it == HourglassRecording.STOPPED }
+            // Consume an explicit widget tap once and only while this Activity can start the service.
+            request.removeExtra(EXTRA_WIDGET_MODULE)
+            shortcutOpenCount += 1
+            startModule(module, requestNotifications = false)
         }
+    }
+
+    override fun onPause() {
+        widgetStart?.cancel()
+        widgetStart = null
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        readTileRequest(intent)
     }
 
-    private fun readTileRequest(intent: Intent) {
-        if (intent.action == ACTION_START_RECORDING) {
-            startFromTile = true
-            intent.action = null
-        }
-    }
-
-    private fun setRecording(checked: Boolean) {
-        startFailed = false
-        if (!checked) {
-            store.stopRecording()
-            return
-        }
-        startFailed = !store.startRecording()
-        if (!startFailed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    private fun startModule(module: String, requestNotifications: Boolean) {
+        val wasStopped = store.recording.value == HourglassRecording.STOPPED
+        val started = store.startRecording(module)
+        if (started && wasStopped && requestNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED &&
             !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
@@ -148,19 +173,17 @@ class HourglassActivity : ComponentActivity() {
     }
 
     private fun openOverlaySettings() {
-        overlaySettings.launch(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-        )
+        overlaySettings.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
 
     internal companion object {
-        const val ACTION_START_RECORDING = "com.example.floatingclock.hourglass.START_RECORDING"
+        const val EXTRA_WIDGET_MODULE = "com.example.floatingclock.hourglass.WIDGET_MODULE"
     }
 }
 
 internal data class HourglassHistory(
     val days: List<HourglassDay> = emptyList(),
-    val zone: ZoneId = ZoneId.systemDefault(),
+    val today: LocalDate = LocalDate.now(),
     val loading: Boolean = true,
     val failed: Boolean = false,
 )
@@ -170,13 +193,14 @@ internal class HourglassViewModel(application: Application) : AndroidViewModel(a
     private val refreshes = MutableStateFlow(0L)
     val history = combine(store.revision, refreshes) { _, _ ->
         val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         try {
-            HourglassHistory(store.history(zone), zone, loading = false)
+            HourglassHistory(store.history(zone), today, loading = false)
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: RuntimeException) {
-            Log.w("HourglassViewModel", "Unable to load screen time history", exception)
-            HourglassHistory(zone = zone, loading = false, failed = true)
+            Log.w("HourglassViewModel", "Unable to load module statistics", exception)
+            HourglassHistory(today = today, loading = false, failed = true)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), HourglassHistory())
 
@@ -185,24 +209,37 @@ internal class HourglassViewModel(application: Application) : AndroidViewModel(a
     }
 }
 
+private data class HourglassScreenState(
+    val history: HourglassHistory,
+    val modules: List<String>,
+    val recording: HourglassRecording = HourglassRecording.STOPPED,
+    val live: HourglassLive? = null,
+    val overlayAllowed: Boolean = true,
+    val capsuleHidden: Boolean = false,
+    val startError: Boolean = false,
+    val storageError: Boolean = false,
+)
+
 @Composable
 private fun HourglassScreen(
-    history: HourglassHistory,
-    day: HourglassDay?,
-    showingDetail: Boolean,
-    enabled: Boolean,
-    recording: HourglassRecording,
-    overlayAllowed: Boolean,
-    capsuleHidden: Boolean,
-    startFailed: Boolean,
-    storageError: Boolean,
+    state: HourglassScreenState,
+    selectedDate: String?,
     onBack: () -> Unit,
-    onToggle: (Boolean) -> Unit,
+    onSelectModule: (String) -> Unit,
+    onStop: () -> Unit,
+    onAddModule: () -> Unit,
     onGrantOverlay: () -> Unit,
     onShowCapsule: () -> Unit,
     onDayClick: (LocalDate) -> Unit,
     onRetry: () -> Unit,
 ) {
+    val days = hourglassDisplayDays(state.history, state.live)
+    val day = days.firstOrNull { it.date.toString() == selectedDate }
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(16.dp)
+    val busy = state.recording == HourglassRecording.STARTING || state.recording == HourglassRecording.STOPPING
+    val date = state.live?.date ?: state.history.today
+    val today = days.firstOrNull { it.date == date }?.modules.orEmpty()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,57 +251,62 @@ private fun HourglassScreen(
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (!showingDetail) {
-                    item {
-                        val running = recording == HourglassRecording.RUNNING
-                        val status = when {
-                            recording == HourglassRecording.STARTING -> R.string.hourglass_status_starting
-                            recording == HourglassRecording.STOPPING -> R.string.hourglass_status_stopping
-                            running && !overlayAllowed -> R.string.hourglass_status_overlay_missing
-                            running && capsuleHidden -> R.string.hourglass_status_capsule_hidden
-                            running -> R.string.hourglass_status_active
-                            startFailed -> R.string.hourglass_start_error
-                            enabled -> R.string.hourglass_status_interrupted
-                            else -> R.string.hourglass_status_inactive
+            key(selectedDate) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (selectedDate == null) {
+                        item { HourglassStatus(state, onStop, onGrantOverlay, onShowCapsule) }
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.hourglass_modules), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = onAddModule) { Text(stringResource(R.string.hourglass_add_module)) }
+                            }
                         }
-                        HourglassSettings(recording, overlayAllowed, capsuleHidden, status, onToggle, onGrantOverlay, onShowCapsule)
-                    }
-                    item {
-                        Text(stringResource(R.string.hourglass_history), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                if (storageError) {
-                    item { Text(stringResource(R.string.hourglass_storage_error), color = MaterialTheme.colorScheme.error) }
-                }
-                when {
-                    history.loading -> item { Text(stringResource(R.string.hourglass_loading)) }
-                    history.failed -> item {
-                        Text(stringResource(R.string.hourglass_history_error))
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.hourglass_retry)) }
-                    }
-                    showingDetail && day != null -> {
-                        item { HourglassDaySummary(day) }
-                        items(day.usages, key = { it.id }) { usage ->
-                            HourglassUsageRow(usage, history.zone)
+                        items(state.modules.chunked(2), key = { it.first() }) { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { module ->
+                                    HourglassModuleButton(
+                                        module, today.firstOrNull { it.module == module }?.duration ?: 0L,
+                                        selected = module == state.live?.module, enabled = !busy,
+                                        onClick = { onSelectModule(module) }, modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        item {
+                            Text(stringResource(R.string.hourglass_statistics), Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.titleMedium)
                         }
                     }
-                    history.days.isEmpty() || showingDetail -> item {
-                        Text(stringResource(R.string.hourglass_history_empty))
+                    if (state.storageError) {
+                        item { Text(stringResource(R.string.hourglass_storage_error), color = MaterialTheme.colorScheme.error) }
                     }
-                    else -> items(history.days, key = { it.date.toEpochDay() }) { entry ->
-                        Surface(
-                            onClick = { onDayClick(entry.date) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(formatHourglassDate(entry.date), style = MaterialTheme.typography.titleMedium)
-                                Text(hourglassDuration(LocalContext.current, entry.duration))
+                    when {
+                        state.history.loading -> item { Text(stringResource(R.string.hourglass_loading)) }
+                        state.history.failed -> item {
+                            Text(stringResource(R.string.hourglass_history_error))
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.hourglass_retry)) }
+                        }
+                        day != null -> item { HourglassDayCharts(day) }
+                        days.isEmpty() || selectedDate != null -> item {
+                            Text(stringResource(R.string.hourglass_history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        else -> items(days, key = { it.date.toEpochDay() }) { entry ->
+                            Surface(onClick = { onDayClick(entry.date) }, modifier = Modifier.fillMaxWidth(), shape = shape) {
+                                Row(
+                                    Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(formatHourglassDate(entry.date), Modifier.weight(1f))
+                                    Text(hourglassDuration(context, entry.duration),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -274,39 +316,52 @@ private fun HourglassScreen(
     }
 }
 
+private fun hourglassDisplayDays(history: HourglassHistory, live: HourglassLive?): List<HourglassDay> {
+    val total = live?.moduleTotal ?: return history.days
+    val date = live.date ?: return history.days
+    if (total == 0L) return history.days
+    val current = history.days.firstOrNull { it.date == date }?.modules.orEmpty()
+    val modules = (current.filterNot { it.module == live.module } + HourglassModuleTime(live.module, total))
+        .sortedWith(compareByDescending<HourglassModuleTime> { it.duration }.thenBy { it.module })
+    return listOf(HourglassDay(date, modules)) + history.days.filterNot { it.date == date }
+}
+
 @Composable
-private fun HourglassSettings(
-    recording: HourglassRecording,
-    overlayAllowed: Boolean,
-    capsuleHidden: Boolean,
-    status: Int,
-    onToggle: (Boolean) -> Unit,
+private fun HourglassStatus(
+    state: HourglassScreenState,
+    onStop: () -> Unit,
     onGrantOverlay: () -> Unit,
     onShowCapsule: () -> Unit,
 ) {
-    val label = stringResource(R.string.hourglass_recording)
-    val running = recording == HourglassRecording.RUNNING
-    Surface(shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    label,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Switch(
-                    checked = running,
-                    enabled = running || recording == HourglassRecording.STOPPED,
-                    onCheckedChange = onToggle,
-                    modifier = Modifier.semantics { contentDescription = label },
-                )
-            }
-            Text(stringResource(status), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (running && !overlayAllowed) {
-                TextButton(onClick = onGrantOverlay) {
-                    Text(stringResource(R.string.hourglass_overlay_permission))
+    val running = state.recording == HourglassRecording.RUNNING
+    val label = when (state.recording) {
+        HourglassRecording.STARTING -> R.string.hourglass_status_starting
+        HourglassRecording.STOPPING -> R.string.hourglass_status_stopping
+        HourglassRecording.RUNNING -> R.string.hourglass_status_active
+        HourglassRecording.STOPPED -> R.string.hourglass_status_inactive
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                    if (running) {
+                        state.live?.let { Text(it.module, style = MaterialTheme.typography.titleMedium) }
+                    }
                 }
-            } else if (running && capsuleHidden) {
+                if (running) Button(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.hourglass_end))
+                }
+            }
+            if (state.startError) {
+                Text(stringResource(R.string.hourglass_start_error), color = MaterialTheme.colorScheme.error)
+            }
+            if (running && !state.overlayAllowed) {
+                TextButton(onClick = onGrantOverlay) { Text(stringResource(R.string.hourglass_overlay_permission)) }
+            } else if (running && state.capsuleHidden) {
                 TextButton(onClick = onShowCapsule) { Text(stringResource(R.string.hourglass_show_capsule)) }
             }
         }
@@ -314,67 +369,99 @@ private fun HourglassSettings(
 }
 
 @Composable
-private fun HourglassDaySummary(day: HourglassDay) {
-    val duration = hourglassDuration(LocalContext.current, day.duration)
-    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.hourglass_usage_total, duration), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.hourglass_unlock_count, day.unlocks))
-    }
-}
-
-@Composable
-private fun HourglassUsageRow(usage: HourglassUsage, zone: ZoneId) {
-    val context = LocalContext.current
-    val clock = android.text.format.DateFormat.getTimeFormat(context).apply {
-        timeZone = java.util.TimeZone.getTimeZone(zone.id)
-    }
-    val start = clock.format(java.util.Date(usage.start))
-    val end = clock.format(java.util.Date(usage.end))
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.hourglass_usage_time_range, start, end))
-            Text(hourglassDuration(context, usage.duration), style = MaterialTheme.typography.titleMedium)
-            if (usage.continued || !usage.unlocked) {
-                val label = if (usage.continued) R.string.hourglass_continued else R.string.hourglass_partial
-                Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+private fun HourglassModuleButton(
+    module: String,
+    duration: Long,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick, modifier = modifier.semantics { this.selected = selected }, enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.heightIn(min = 62.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(module, style = MaterialTheme.typography.titleMedium)
+            Text(hourglassDuration(LocalContext.current, duration), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-private fun formatHourglassDate(date: LocalDate): String =
+@Composable
+private fun AddHourglassModuleDialog(modules: List<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val name = input.trim()
+    val duplicate = name in modules
+    val valid = isHourglassModuleName(name) && !duplicate
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.hourglass_add_module)) },
+        text = {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(stringResource(R.string.hourglass_module_name)) },
+                supportingText = {
+                    Text(stringResource(if (duplicate) R.string.hourglass_module_duplicate else R.string.hourglass_module_rule))
+                },
+                singleLine = true,
+                isError = name.isNotEmpty() && !valid,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(name) }, enabled = valid) { Text(stringResource(R.string.hourglass_add)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}
+
+internal fun formatHourglassDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
-internal fun hourglassDuration(context: Context, milliseconds: Long, compact: Boolean = false): String {
-    val seconds = milliseconds / 1_000
-    val hours = seconds / 3_600
-    val minutes = seconds / 60
+internal fun hourglassDuration(context: Context, milliseconds: Long): String {
+    val minutes = milliseconds / 60_000L
     return when {
-        compact && hours > 0 -> context.getString(R.string.hourglass_hours, hours, minutes % 60)
-        compact && minutes > 0 -> context.getString(R.string.hourglass_compact_minutes, minutes)
-        hours > 0 -> context.getString(R.string.hourglass_full_duration, hours, minutes % 60, seconds % 60)
-        minutes > 0 -> context.getString(R.string.hourglass_minutes, minutes, seconds % 60)
-        milliseconds in 1..999 -> context.getString(R.string.hourglass_short_duration)
-        else -> context.getString(R.string.hourglass_seconds, seconds)
+        minutes >= 60L -> context.getString(R.string.hourglass_hours, minutes / 60L, minutes % 60L)
+        milliseconds in 1..59_999 -> context.getString(R.string.hourglass_short_duration)
+        else -> context.getString(R.string.hourglass_compact_minutes, minutes)
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun HourglassPreview() {
-    val zone = ZoneId.systemDefault()
-    val start = Instant.parse("2026-11-24T06:16:00Z").toEpochMilli()
-    val history = HourglassHistory(
-        hourglassDays(listOf(HourglassSession("preview", start, start + 755_000, true)), zone),
-        zone,
-        loading = false,
-    )
-    ToolboxTheme {
-        HourglassScreen(
-            history = history, day = null, showingDetail = false, enabled = true,
-            recording = HourglassRecording.RUNNING, overlayAllowed = true, capsuleHidden = true,
-            startFailed = false, storageError = false, onBack = {}, onToggle = {},
-            onGrantOverlay = {}, onShowCapsule = {}, onDayClick = {}, onRetry = {},
-        )
+internal fun hourglassElapsed(milliseconds: Long): String {
+    val seconds = milliseconds / 1_000L
+    val minutes = seconds / 60L
+    return if (minutes >= 60L) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", minutes / 60L, minutes % 60L, seconds % 60L)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", minutes, seconds % 60L)
     }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun HourglassModulesPreview() = ToolboxTheme {
+    val day = LocalDate.of(2026, 12, 2)
+    HourglassScreen(
+        HourglassScreenState(
+            HourglassHistory(listOf(HourglassDay(day.minusDays(1), listOf(HourglassModuleTime("社媒", 4_800_000)))),
+                day, loading = false),
+            listOf("社媒", "游戏", "阅读", "视频"),
+            HourglassRecording.RUNNING, HourglassLive("社媒", 2_880_000, day),
+        ),
+        null, {}, {}, {}, {}, {}, {}, {}, {},
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun HourglassEmptyPreview() = ToolboxTheme {
+    HourglassScreen(
+        HourglassScreenState(HourglassHistory(loading = false), defaultHourglassModules),
+        null, {}, {}, {}, {}, {}, {}, {}, {},
+    )
 }

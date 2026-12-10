@@ -61,25 +61,29 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <activity android:name=".RoutinesActivity" android:exported="false"
+            android:parentActivityName=".MainActivity" android:windowSoftInputMode="adjustResize" />
+
+        <activity android:name=".HourglassWidgetConfigurationActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".HourglassService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Tracks user-enabled unlocked screen time and displays an elapsed-time overlay across apps." />
+                android:value="Tracks a manually selected activity module until stopped or the screen turns off, and displays an elapsed-time overlay." />
         </service>
 
-        <service
-            android:name=".HourglassTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_tool_hourglass"
-            android:label="@string/hourglass_title"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <receiver android:name=".HourglassWidgetProvider" android:exported="false" android:label="@string/hourglass_title">
             <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
-        </service>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hourglass_widget_info" />
+        </receiver>
 
         <receiver android:name=".ShoppingAlarmReceiver" android:exported="false" />
 

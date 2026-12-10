@@ -1,0 +1,7 @@
+<resources>
+    <string name="toolbox_backup_export">导出备份</string>
+    <string name="toolbox_backup_exporting">导出中…</string>
+    <string name="toolbox_backup_filename">Toolbox-备份-%1$s.json</string>
+    <string name="toolbox_backup_saved">工具箱备份已导出</string>
+    <string name="toolbox_backup_error">备份导出失败，请重试</string>
+</resources>

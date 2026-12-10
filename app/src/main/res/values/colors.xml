@@ -14,4 +14,6 @@
     <color name="widget_hint">#667284</color>
     <color name="widget_ink">#202630</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="shopping_trash_fill">#F5DDE3</color>
+    <color name="shopping_trash_ink">#7D4757</color>
 </resources>

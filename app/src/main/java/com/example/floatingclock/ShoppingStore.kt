@@ -27,6 +27,7 @@ internal data class ShoppingItem(
     val priceStage: Boolean = false,
     val done: Boolean = false,
     val records: List<ShoppingRecord> = emptyList(),
+    val trashed: Boolean = false,
 )
 
 internal data class ShoppingSession(
@@ -40,11 +41,15 @@ internal data class ShoppingSession(
     val bootCount: Int,
     val pausedRemaining: Long? = null,
 ) {
-    fun remaining(currentBoot: Int): Long {
+    fun remaining(
+        currentBoot: Int,
+        elapsedNow: Long = SystemClock.elapsedRealtime(),
+        wallNow: Long = System.currentTimeMillis(),
+    ): Long {
         val timeLeft = pausedRemaining ?: if (bootCount == currentBoot) {
-            deadline - SystemClock.elapsedRealtime()
+            deadline - elapsedNow
         } else {
-            deadlineWall - System.currentTimeMillis()
+            deadlineWall - wallNow
         }
         return timeLeft.coerceIn(0, duration)
     }
@@ -140,6 +145,7 @@ internal fun ShoppingItem.toShoppingJson(): JSONObject {
         .put("budget", budget)
         .put("priceStage", priceStage)
         .put("done", done)
+        .put("trashed", trashed)
         .put("records", entries)
 }
 
@@ -151,6 +157,7 @@ private fun decode(source: String?): ShoppingState {
             id = item.getString("id"), name = item.getString("name"), note = item.optString("note"),
             budget = item.optString("budget"), priceStage = item.optBoolean("priceStage"),
             done = item.optBoolean("done"),
+            trashed = item.optBoolean("trashed"),
             records = item.getJSONArray("records").objects().map {
                 ShoppingRecord(it.getString("id"), it.getLong("date"), it.getLong("seconds"))
             },

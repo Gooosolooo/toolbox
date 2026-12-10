@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="com.example.floatingclock.HourglassWidgetConfigurationActivity"
+    android:initialLayout="@layout/hourglass_widget"
+    android:minWidth="120dp"
+    android:minHeight="132dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable"
+    tools:targetApi="s" />

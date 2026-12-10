@@ -1,6 +1,5 @@
 package com.example.floatingclock
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,14 +17,13 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -34,24 +32,16 @@ class HourglassService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { HourglassStore.get(this) }
     private val power by lazy { getSystemService(PowerManager::class.java) }
-    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
-    private val overlay by lazy { HourglassOverlay(this, store) }
+    private val overlay = lazy { HourglassOverlay(this, store) }
     private var registered = false
-    private var active: ActiveUse? = null
+    private var startFailed = false
+    private var active: HourglassActiveSession? = null
     private var ticker: Job? = null
-    private var wakeCheck: Job? = null
     private var overlayLabel: String? = null
 
     private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    wakeCheck?.cancel()
-                    finishUse()
-                }
-                Intent.ACTION_SCREEN_ON -> checkWake(unlocked = false)
-                Intent.ACTION_USER_PRESENT -> checkWake(unlocked = true)
-            }
+            if (intent.action == Intent.ACTION_SCREEN_OFF) endRecording()
         }
     }
 
@@ -59,152 +49,146 @@ class HourglassService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            store.stopRecording()
-            finishUse()
+            endRecording()
             return START_NOT_STICKY
         }
-        if (!store.enabled.value) {
-            stopSelf()
+        val module = intent?.getStringExtra(EXTRA_MODULE)
+        if (module == null || module !in store.modules.value) {
+            if (active == null) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        try {
+            startForeground(NOTIFICATION_ID, notification(module))
+        } catch (exception: IllegalStateException) {
+            failStart(exception)
+            return START_NOT_STICKY
+        } catch (exception: SecurityException) {
+            failStart(exception)
             return START_NOT_STICKY
         }
         if (!registered) {
-            try {
-                startForeground(NOTIFICATION_ID, notification())
-            } catch (exception: IllegalStateException) {
-                Log.w(TAG, "Unable to enter foreground for screen time recording", exception)
-                stopSelf()
-                return START_NOT_STICKY
-            } catch (exception: SecurityException) {
-                Log.w(TAG, "Foreground screen time recording permission unavailable", exception)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }
-            ContextCompat.registerReceiver(this, screenEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(
+                this, screenEvents, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
             registered = true
             scope.launch { store.capsuleHidden.collect { renderOverlay() } }
         }
-        store.onRecordingStarted()
-        if (isUsable()) startUse(unlocked = false)
-        return START_STICKY
+        if (power.isInteractive) {
+            startUse(module)
+        } else {
+            endRecording()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun failStart(exception: RuntimeException) {
+        startFailed = true
+        Log.w(TAG, "Unable to start module recording", exception)
+        endRecording()
     }
 
     override fun onDestroy() {
         if (registered) unregisterReceiver(screenEvents)
         finishUse()
         scope.cancel()
-        store.onRecordingStopped()
+        store.onRecordingStopped(startFailed)
         super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (overlayLabel != null) overlay.reposition()
+        if (overlay.isInitialized()) overlay.value.reposition()
     }
 
-    private fun isUsable(): Boolean = power.isInteractive && !keyguard.isKeyguardLocked
-
-    private fun checkWake(unlocked: Boolean) {
-        wakeCheck?.cancel()
-        if (unlocked && isUsable()) {
-            startUse(unlocked = true)
-            return
-        }
-        wakeCheck = scope.launch {
-            // Let the keyguard settle before distinguishing a wake from an unlock.
-            delay(WAKE_CHECK_MS)
-            if (isUsable()) startUse(unlocked)
-        }
-    }
-
-    private fun startUse(unlocked: Boolean) {
-        if (!store.enabled.value) return
-        val current = active
-        if (current != null) {
-            if (unlocked && !current.unlocked) {
-                current.unlocked = true
-                store.save(current.snapshot())
-            }
-            return
-        }
-        val session = ActiveUse(System.currentTimeMillis(), SystemClock.elapsedRealtime(), unlocked)
+    private fun startUse(module: String) {
+        if (active?.module == module) return
+        val now = SystemClock.elapsedRealtime()
+        val wallNow = System.currentTimeMillis()
+        finishUse(now)
+        val session = HourglassActiveSession(module, wallNow, now)
         active = session
         store.capsuleHidden.value = false
-        store.save(session.snapshot())
-        ticker = scope.launch {
-            var lastCheckpoint = session.elapsedStart
-            var previousBounds: Pair<Long, Long>? = null
-            var savedToday: Long? = null
-            var lastRead = session.elapsedStart
-            while (isActive) {
-                if (!isUsable()) {
-                    finishUse()
-                    break
-                }
-                val elapsedNow = SystemClock.elapsedRealtime()
-                val snapshot = session.snapshot(elapsedNow)
-                if (elapsedNow - lastCheckpoint >= CHECKPOINT_MS) {
-                    store.save(snapshot)
-                    lastCheckpoint = elapsedNow
-                }
-                val zone = ZoneId.systemDefault()
-                val day = LocalDate.now(zone)
-                val bounds = day.hourglassStart(zone) to day.plusDays(1).hourglassStart(zone)
-                if (bounds != previousBounds || (savedToday == null && elapsedNow - lastRead >= CHECKPOINT_MS)) {
-                    previousBounds = bounds
-                    lastRead = elapsedNow
-                    savedToday = try {
-                        store.totalBetween(bounds.first, bounds.second, snapshot.id)
-                    } catch (exception: CancellationException) {
-                        throw exception
-                    } catch (exception: RuntimeException) {
-                        Log.w(TAG, "Unable to read today's screen time", exception)
-                        null
-                    }
-                }
-                val inDay = (minOf(snapshot.end, bounds.second) - maxOf(snapshot.start, bounds.first))
-                    .coerceAtLeast(0L)
-                updateOverlay(elapsedNow - session.elapsedStart, savedToday?.plus(inDay))
-                delay(TICK_MS)
+        store.onRecordingStarted(session)
+        ticker = scope.launch { track(session) }
+    }
+
+    private suspend fun track(session: HourglassActiveSession) {
+        var lastCheckpoint = session.elapsedStart
+        var previousBounds: Pair<Long, Long>? = null
+        var savedToday: Long? = null
+        var lastRead = session.elapsedStart
+        while (currentCoroutineContext().isActive) {
+            if (!power.isInteractive) {
+                endRecording()
+                return
             }
+            val elapsedNow = SystemClock.elapsedRealtime()
+            val snapshot = session.snapshot(elapsedNow)
+            val zone = ZoneId.systemDefault()
+            val day = LocalDate.now(zone)
+            val bounds = day.hourglassStart(zone) to day.plusDays(1).hourglassStart(zone)
+            if (elapsedNow - lastCheckpoint >= CHECKPOINT_MS || (previousBounds != null && bounds != previousBounds)) {
+                store.save(snapshot)
+                lastCheckpoint = elapsedNow
+            }
+            if (bounds != previousBounds || (savedToday == null && elapsedNow - lastRead >= CHECKPOINT_MS)) {
+                previousBounds = bounds
+                lastRead = elapsedNow
+                savedToday = try {
+                    store.totalBetween(session.module, bounds.first, bounds.second, snapshot.id)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: RuntimeException) {
+                    Log.w(TAG, "Unable to read module time", exception)
+                    null
+                }
+            }
+            val inDay = (minOf(snapshot.end, bounds.second) - maxOf(snapshot.start, bounds.first)).coerceAtLeast(0L)
+            val total = savedToday?.plus(inDay)
+            store.setLiveTotal(session.module, total, day)
+            overlayLabel = getString(
+                R.string.hourglass_overlay,
+                hourglassElapsed(elapsedNow - session.elapsedStart),
+                session.module,
+                total?.let { hourglassDuration(this, it) } ?: getString(R.string.hourglass_unavailable),
+            )
+            renderOverlay()
+            delay(TICK_MS)
         }
     }
 
-    private fun finishUse() {
+    private fun endRecording() {
+        store.onRecordingFinishing()
+        finishUse()
+        stopSelf()
+    }
+
+    private fun finishUse(now: Long = SystemClock.elapsedRealtime()) {
         val session = active
         active = null
         ticker?.cancel()
         ticker = null
         overlayLabel = null
-        overlay.render(null)
-        if (session != null) store.save(session.snapshot())
-    }
-
-    private fun updateOverlay(elapsed: Long, today: Long?) {
-        val seconds = elapsed / TICK_MS
-        overlayLabel = getString(
-            R.string.hourglass_overlay,
-            String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60),
-            today?.let { hourglassDuration(this, it, compact = true) } ?: getString(R.string.hourglass_unavailable),
-        )
         renderOverlay()
+        if (session != null) {
+            store.save(session.snapshot(now))
+            store.onSessionFinished()
+        }
     }
 
     private fun renderOverlay() {
-        overlay.render(overlayLabel.takeUnless { store.capsuleHidden.value })
+        val label = overlayLabel.takeUnless { store.capsuleHidden.value }
+        if (label != null || overlay.isInitialized()) overlay.value.render(label)
     }
 
-    private fun notification(): Notification {
+    private fun notification(module: String): Notification {
         val title = getString(R.string.hourglass_title)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, title, NotificationManager.IMPORTANCE_LOW)
         )
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, HourglassActivity::class.java),
+            this, 0, Intent(this, HourglassActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val stop = PendingIntent.getService(
@@ -214,7 +198,7 @@ class HourglassService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tool_hourglass)
             .setContentTitle(title)
-            .setContentText(getString(R.string.hourglass_notification_active))
+            .setContentText(getString(R.string.hourglass_notification_active, module))
             .setContentIntent(open)
             .setOngoing(true)
             .setShowWhen(false)
@@ -223,20 +207,13 @@ class HourglassService : Service() {
             .build()
     }
 
-    private class ActiveUse(val start: Long, val elapsedStart: Long, var unlocked: Boolean) {
-        private val id = UUID.randomUUID().toString()
-
-        fun snapshot(now: Long = SystemClock.elapsedRealtime()) =
-            HourglassSession(id, start, start + (now - elapsedStart).coerceAtLeast(0L), unlocked)
-    }
-
-    private companion object {
-        const val TAG = "HourglassService"
-        const val ACTION_STOP = "com.example.floatingclock.hourglass.STOP"
-        const val CHANNEL_ID = "hourglass_recording"
-        const val NOTIFICATION_ID = 4103
-        const val TICK_MS = 1_000L
-        const val WAKE_CHECK_MS = 400L
-        const val CHECKPOINT_MS = 15_000L
+    internal companion object {
+        const val EXTRA_MODULE = "com.example.floatingclock.hourglass.MODULE"
+        private const val TAG = "HourglassService"
+        private const val ACTION_STOP = "com.example.floatingclock.hourglass.STOP"
+        private const val CHANNEL_ID = "hourglass_recording"
+        private const val NOTIFICATION_ID = 4103
+        private const val TICK_MS = 1_000L
+        private const val CHECKPOINT_MS = 15_000L
     }
 }
