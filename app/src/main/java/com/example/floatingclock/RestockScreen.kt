@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -75,15 +74,18 @@ internal fun RestockScreen(
                 Text(stringResource(R.string.restock_create))
             }
             if (lists.isEmpty()) {
-                Text(stringResource(R.string.restock_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ToolboxStatusCard(stringResource(R.string.restock_empty))
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lists, key = RestockList::id) { list ->
-                    Surface(shape = MaterialTheme.shapes.medium, onClick = { selectedId = list.id }) {
+                    Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder(), onClick = { selectedId = list.id }) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(list.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                Text(stringResource(R.string.restock_days, list.durationDays))
+                                Text(
+                                    stringResource(R.string.restock_days, list.durationDays),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             Text(restockStatus(list, today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (list.active) Text(stringResource(
@@ -97,16 +99,13 @@ internal fun RestockScreen(
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "header") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { selectedId = null }) {
-                                Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.restock_back))
-                            }
-                            Text(selected.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(R.string.restock_days, selected.durationDays))
+                        ToolboxTopBar(selected.name, onBack = { selectedId = null }) {
                             IconButton(enabled = enabled, onClick = { editingList = true }) {
                                 Icon(painterResource(R.drawable.ic_tool_more), stringResource(R.string.restock_edit))
                             }
                         }
+                        Text(stringResource(R.string.restock_days, selected.durationDays),
+                            style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(restockStatus(selected, today), Modifier.weight(1f),
@@ -132,13 +131,13 @@ internal fun RestockScreen(
                                 Text(stringResource(if (selected.startedOn == null) R.string.restock_start else R.string.restock_restart))
                             }
                         }
-                        if (selected.products.isEmpty()) Text(stringResource(R.string.restock_no_products))
+                        if (selected.products.isEmpty()) ToolboxStatusCard(stringResource(R.string.restock_no_products))
                     }
                 }
                 items(selected.products, key = RestockProduct::id) { product ->
                     var expanded by rememberSaveable(product.id) { mutableStateOf(false) }
                     var note by rememberSaveable(product.id) { mutableStateOf(product.note) }
-                    Surface(shape = MaterialTheme.shapes.medium) {
+                    Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder()) {
                         Column {
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 54.dp)
@@ -207,7 +206,7 @@ internal fun RestockScreen(
     val renaming = selected?.products?.find { it.id == renameProductId }
     if (renaming != null) {
         var name by rememberSaveable(renaming.id) { mutableStateOf(renaming.name) }
-        AlertDialog(
+        ToolboxDialog(
             onDismissRequest = { renameProductId = null },
             title = { Text(stringResource(R.string.shopping_rename)) },
             text = {
@@ -215,13 +214,13 @@ internal fun RestockScreen(
                     label = { Text(stringResource(R.string.shopping_name)) })
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                ToolboxDialogAction(enabled = name.isNotBlank(), onClick = {
                     onAction(RestockAction.RenameProduct(selected.id, renaming.id, name))
                     renameProductId = null
                 }) { Text(stringResource(R.string.shopping_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renameProductId = null }) { Text(stringResource(R.string.shopping_cancel)) }
+                ToolboxDialogDismiss(onClick = { renameProductId = null }) { Text(stringResource(R.string.shopping_cancel)) }
             },
         )
     }
@@ -241,31 +240,31 @@ internal fun RestockScreen(
             addingProduct = false
         },
     )
-    if (deleteList && selected != null) AlertDialog(
+    if (deleteList && selected != null) ToolboxDialog(
         onDismissRequest = { deleteList = false },
         title = { Text(stringResource(R.string.restock_delete_confirm, selected.name)) },
         confirmButton = {
-            TextButton(onClick = {
+            ToolboxDialogAction(destructive = true, onClick = {
                 onAction(RestockAction.Delete(selected.id))
                 deleteList = false
             }) { Text(stringResource(R.string.shopping_delete)) }
         },
         dismissButton = {
-            TextButton(onClick = { deleteList = false }) { Text(stringResource(R.string.shopping_cancel)) }
+            ToolboxDialogDismiss(onClick = { deleteList = false }) { Text(stringResource(R.string.shopping_cancel)) }
         },
     )
     val removing = selected?.products?.find { it.id == removeProductId }
-    if (removing != null) AlertDialog(
+    if (removing != null) ToolboxDialog(
         onDismissRequest = { removeProductId = null },
         title = { Text(stringResource(R.string.restock_remove_confirm, removing.name)) },
         confirmButton = {
-            TextButton(onClick = {
+            ToolboxDialogAction(destructive = true, onClick = {
                 onAction(RestockAction.RemoveProduct(selected.id, removing.id))
                 removeProductId = null
             }) { Text(stringResource(R.string.restock_remove)) }
         },
         dismissButton = {
-            TextButton(onClick = { removeProductId = null }) { Text(stringResource(R.string.shopping_cancel)) }
+            ToolboxDialogDismiss(onClick = { removeProductId = null }) { Text(stringResource(R.string.shopping_cancel)) }
         },
     )
 }
@@ -295,7 +294,7 @@ private fun RestockEditorDialog(
     var name by rememberSaveable { mutableStateOf(initialName) }
     var duration by rememberSaveable { mutableStateOf(initialDays) }
     val days = duration.toIntOrNull()?.takeIf { it > 0 }
-    AlertDialog(
+    ToolboxDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
         text = {
@@ -319,12 +318,12 @@ private fun RestockEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && (!creatingList || days != null),
+            ToolboxDialogAction(enabled = name.isNotBlank() && (!creatingList || days != null),
                 onClick = { onSave(name.trim(), days ?: 1) }) {
                 Text(stringResource(R.string.shopping_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.shopping_cancel)) } },
+        dismissButton = { ToolboxDialogDismiss(onClick = onDismiss) { Text(stringResource(R.string.shopping_cancel)) } },
     )
 }
 

@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,11 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -236,21 +233,16 @@ private fun HourglassScreen(
     val days = hourglassDisplayDays(state.history, state.live)
     val day = days.firstOrNull { it.date.toString() == selectedDate }
     val context = LocalContext.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = MaterialTheme.shapes.medium
     val busy = state.recording == HourglassRecording.STARTING || state.recording == HourglassRecording.STOPPING
     val date = state.live?.date ?: state.history.today
     val today = days.firstOrNull { it.date == date }?.modules.orEmpty()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.search_back))
-                }
-                Text(
-                    day?.let { formatHourglassDate(it.date) } ?: stringResource(R.string.hourglass_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            ToolboxTopBar(
+                day?.let { formatHourglassDate(it.date) } ?: stringResource(R.string.hourglass_title),
+                onBack, Modifier.padding(start = 4.dp, end = 16.dp),
+            )
             key(selectedDate) {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -284,20 +276,21 @@ private fun HourglassScreen(
                         }
                     }
                     if (state.storageError) {
-                        item { Text(stringResource(R.string.hourglass_storage_error), color = MaterialTheme.colorScheme.error) }
+                        item { ToolboxStatusCard(stringResource(R.string.hourglass_storage_error), error = true) }
                     }
                     when {
-                        state.history.loading -> item { Text(stringResource(R.string.hourglass_loading)) }
+                        state.history.loading -> item { ToolboxStatusCard(stringResource(R.string.hourglass_loading)) }
                         state.history.failed -> item {
-                            Text(stringResource(R.string.hourglass_history_error))
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.hourglass_retry)) }
+                            ToolboxStatusCard(stringResource(R.string.hourglass_history_error), error = true) {
+                                TextButton(onClick = onRetry) { Text(stringResource(R.string.hourglass_retry)) }
+                            }
                         }
                         day != null -> item { HourglassDayCharts(day) }
                         days.isEmpty() || selectedDate != null -> item {
-                            Text(stringResource(R.string.hourglass_history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ToolboxStatusCard(stringResource(R.string.hourglass_history_empty))
                         }
                         else -> items(days, key = { it.date.toEpochDay() }) { entry ->
-                            Surface(onClick = { onDayClick(entry.date) }, modifier = Modifier.fillMaxWidth(), shape = shape) {
+                            Surface(onClick = { onDayClick(entry.date) }, modifier = Modifier.fillMaxWidth(), shape = shape, border = toolboxCardBorder()) {
                                 Row(
                                     Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +333,7 @@ private fun HourglassStatus(
         HourglassRecording.RUNNING -> R.string.hourglass_status_active
         HourglassRecording.STOPPED -> R.string.hourglass_status_inactive
     }
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder(), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(
                 Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +372,8 @@ private fun HourglassModuleButton(
 ) {
     Surface(
         onClick = onClick, modifier = modifier.semantics { this.selected = selected }, enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else toolboxCardBorder(),
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.heightIn(min = 62.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -396,7 +390,7 @@ private fun AddHourglassModuleDialog(modules: List<String>, onDismiss: () -> Uni
     val name = input.trim()
     val duplicate = name in modules
     val valid = isHourglassModuleName(name) && !duplicate
-    AlertDialog(
+    ToolboxDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.hourglass_add_module)) },
         text = {
@@ -412,10 +406,10 @@ private fun AddHourglassModuleDialog(modules: List<String>, onDismiss: () -> Uni
             )
         },
         confirmButton = {
-            TextButton(onClick = { onAdd(name) }, enabled = valid) { Text(stringResource(R.string.hourglass_add)) }
+            ToolboxDialogAction(onClick = { onAdd(name) }, enabled = valid) { Text(stringResource(R.string.hourglass_add)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            ToolboxDialogDismiss(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
         },
     )
 }
@@ -443,6 +437,7 @@ internal fun hourglassElapsed(milliseconds: Long): String {
 }
 
 @Preview(showBackground = true, widthDp = 360)
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.6f)
 @Composable
 private fun HourglassModulesPreview() = ToolboxTheme {
     val day = LocalDate.of(2026, 12, 2)
@@ -462,6 +457,15 @@ private fun HourglassModulesPreview() = ToolboxTheme {
 private fun HourglassEmptyPreview() = ToolboxTheme {
     HourglassScreen(
         HourglassScreenState(HourglassHistory(loading = false), defaultHourglassModules),
+        null, {}, {}, {}, {}, {}, {}, {}, {},
+    )
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.6f)
+@Composable
+private fun HourglassHistoryErrorPreview() = ToolboxTheme {
+    HourglassScreen(
+        HourglassScreenState(HourglassHistory(loading = false, failed = true), defaultHourglassModules),
         null, {}, {}, {}, {}, {}, {}, {}, {},
     )
 }

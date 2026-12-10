@@ -39,7 +39,7 @@ private val moduleColors = listOf(
 @Composable
 internal fun HourglassDayCharts(day: HourglassDay, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = MaterialTheme.shapes.medium
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceVariant) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -47,13 +47,13 @@ internal fun HourglassDayCharts(day: HourglassDay, modifier: Modifier = Modifier
                 Text(hourglassDuration(context, day.duration), style = MaterialTheme.typography.headlineSmall)
             }
         }
-        Surface(shape = shape) {
+        Surface(shape = shape, border = toolboxCardBorder()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.hourglass_module_times), style = MaterialTheme.typography.titleMedium)
                 ModuleBars(day.modules)
             }
         }
-        Surface(shape = shape) {
+        Surface(shape = shape, border = toolboxCardBorder()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.hourglass_shares), style = MaterialTheme.typography.titleMedium)
                 ModuleShares(day)

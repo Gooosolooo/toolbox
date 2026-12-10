@@ -28,22 +28,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,7 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,19 +63,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Density
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
 import java.time.LocalDate
@@ -345,9 +342,6 @@ private const val MAX_MINUTES = 120
 private const val MAX_NAME_LENGTH = 120
 private const val MAX_NOTE_LENGTH = 4_000
 private val shoppingCardHeight = 54.dp
-private val shoppingChipHeight = 42.dp
-private val defaultChipHeight = 32.dp
-private val minimumTouchTarget = 48.dp
 private val budgetPattern = Regex("[0-9]*(\\.[0-9]{0,2})?")
 
 @Composable
@@ -359,12 +353,7 @@ private fun ShoppingScaffold(
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.search_back))
-                }
-                Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold)
+            ToolboxTopBar(stringResource(title), onBack) {
                 if (onAdd != null) OutlinedButton(onClick = onAdd, shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.shopping_add))
                 }
@@ -413,7 +402,8 @@ private fun ShoppingInAppTimer(
             seconds = remainingSeconds(session.remaining(bootCount))
         }
     }
-    Surface(modifier.alpha(0.5f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, border = toolboxCardBorder(),
+        color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(
             Modifier.combinedClickable(
                 onClick = {},
@@ -495,7 +485,7 @@ private fun ShoppingList(
             }
         }
     }
-    if (temporary) AlertDialog(
+    if (temporary) ToolboxDialog(
         onDismissRequest = { temporary = false },
         title = { Text(stringResource(R.string.shopping_temporary)) },
         text = {
@@ -508,7 +498,7 @@ private fun ShoppingList(
             }
         },
         confirmButton = {
-            TextButton(enabled = duration != null, onClick = {
+            ToolboxDialogAction(enabled = duration != null, onClick = {
                 if (duration != null) onTemporary(name.trim(), duration)
                 temporary = false
                 name = ""
@@ -516,7 +506,7 @@ private fun ShoppingList(
                 Text(stringResource(R.string.shopping_start))
             }
         },
-        dismissButton = { TextButton(onClick = { temporary = false }) { Text(stringResource(R.string.shopping_cancel)) } },
+        dismissButton = { ToolboxDialogDismiss(onClick = { temporary = false }) { Text(stringResource(R.string.shopping_cancel)) } },
     )
 }
 
@@ -524,10 +514,10 @@ private fun ShoppingList(
 private fun ShoppingListPage(items: List<ShoppingItem>, showTemporary: Boolean, onSelect: (String) -> Unit, onStart: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showTemporary) TextButton(onClick = onStart) { Text(stringResource(R.string.shopping_temporary)) }
-        if (items.isEmpty()) Text(stringResource(R.string.shopping_empty))
+        if (items.isEmpty()) ToolboxStatusCard(stringResource(R.string.shopping_empty))
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items, key = ShoppingItem::id) { item ->
-                Surface(shape = MaterialTheme.shapes.medium, onClick = { onSelect(item.id) }) {
+                Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder(), onClick = { onSelect(item.id) }) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = shoppingCardHeight).padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -542,7 +532,7 @@ private fun ShoppingListPage(items: List<ShoppingItem>, showTemporary: Boolean, 
                             item.priceStage -> stringResource(R.string.shopping_stage_budget)
                             else -> stringResource(R.string.shopping_stage_need)
                         }
-                        Text(status)
+                        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -552,19 +542,21 @@ private fun ShoppingListPage(items: List<ShoppingItem>, showTemporary: Boolean, 
 
 @Composable
 private fun ShoppingStatusChip(label: Int, selected: Boolean, onClick: () -> Unit) {
-    val density = LocalDensity.current
-    val scale = shoppingChipHeight / defaultChipHeight
-    val colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-        selectedContainerColor = MaterialTheme.colorScheme.primary,
-        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(stringResource(label)) },
+        leadingIcon = if (selected) {
+            { Icon(painterResource(R.drawable.ic_shopping_done), null, Modifier.size(16.dp)) }
+        } else null,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        modifier = Modifier.heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.small,
     )
-    // Keep the touch target at 48 dp in the surrounding density.
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density * scale, density.fontScale),
-        LocalMinimumInteractiveComponentSize provides (minimumTouchTarget / scale),
-    ) {
-        FilterChip(selected = selected, onClick = onClick, label = { Text(stringResource(label)) }, colors = colors)
-    }
 }
 
 @Composable
@@ -598,48 +590,70 @@ private fun ShoppingDetail(
             if (!item.done && !item.trashed) {
                 OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) },
                     label = { Text(stringResource(R.string.shopping_duration)) }, singleLine = true,
-                    enabled = !active, isError = duration == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    modifier = Modifier.fillMaxWidth(), enabled = !active, isError = duration == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             OutlinedTextField(budget, { value ->
                 if (value.length <= 12 && value.matches(budgetPattern)) {
                     budget = value
                     onEdit { it.copy(budget = value.takeIf { amount -> amount.toBigDecimalOrNull() != null }.orEmpty()) }
                 }
-            }, label = { Text(stringResource(R.string.shopping_budget)) }, singleLine = true,
+            }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.shopping_budget)) }, singleLine = true,
                 suffix = { Text(stringResource(R.string.shopping_yuan)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             if (!item.done && !item.trashed) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { noteExpanded = true; onFocus(false, duration ?: DEFAULT_MINUTES) },
-                        enabled = active || duration != null, modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.shopping_need_action)) }
-                    OutlinedButton(
-                        onClick = { onFocus(true, duration ?: DEFAULT_MINUTES) },
-                        enabled = active || duration != null, modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.shopping_budget_action)) }
-                }
+                ToolboxActionPair(
+                    first = { actionModifier ->
+                        Button(
+                            onClick = { noteExpanded = true; onFocus(false, duration ?: DEFAULT_MINUTES) },
+                            enabled = active || duration != null, modifier = actionModifier,
+                        ) { Text(stringResource(R.string.shopping_need_action)) }
+                    },
+                    second = { actionModifier ->
+                        OutlinedButton(
+                            onClick = { onFocus(true, duration ?: DEFAULT_MINUTES) },
+                            enabled = active || duration != null, modifier = actionModifier,
+                        ) { Text(stringResource(R.string.shopping_budget_action)) }
+                    },
+                )
             }
             if (noteExpanded) OutlinedTextField(note, { value ->
                 note = value.take(MAX_NOTE_LENGTH)
                 val updated = note
                 onEdit { it.copy(note = updated) }
             }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.shopping_note)) }, minLines = 3)
-            OutlinedButton(onClick = { history = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.shopping_total, item.records.sumOf { it.seconds }.let { durationLabel(it) }))
+            val totalSeconds = item.records.sumOf { it.seconds }
+            val totalDuration = stringResource(
+                R.string.shopping_time_minutes_seconds_compact, totalSeconds / 60, totalSeconds % 60,
+            )
+            Box(
+                modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.shopping_view_time_history),
+                        onClick = { history = true },
+                    ).padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.shopping_total, totalDuration),
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    textDecoration = TextDecoration.Underline,
+                )
             }
             if (!overlayEnabled && !item.done && !item.trashed) TextButton(onClick = onOverlay) {
                 Text(stringResource(R.string.shopping_overlay_permission))
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.shopping_delete)) }
+            TextButton(onClick = { confirmDelete = true }) {
+                Text(stringResource(R.string.shopping_delete), color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.weight(1f))
             if (item.done || item.trashed) OutlinedButton(onClick = onComplete) {
                 Text(stringResource(R.string.shopping_restore))
             } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = onTrash, shape = MaterialTheme.shapes.medium,
+                    onClick = onTrash, shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorResource(R.color.shopping_trash_fill),
                         contentColor = colorResource(R.color.shopping_trash_ink),
@@ -647,7 +661,7 @@ private fun ShoppingDetail(
                 ) {
                     Icon(painterResource(R.drawable.ic_shopping_discard), stringResource(R.string.shopping_move_trash))
                 }
-                Button(onClick = onComplete, shape = MaterialTheme.shapes.medium) {
+                Button(onClick = onComplete, shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(painterResource(R.drawable.ic_shopping_done), stringResource(R.string.shopping_mark_done))
                 }
             }
@@ -656,24 +670,24 @@ private fun ShoppingDetail(
     if (history) ShoppingHistory(item, dateText, onDismiss = { history = false }, onEdit = onEdit)
     if (rename) {
         var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
-        AlertDialog(
+        ToolboxDialog(
             onDismissRequest = { rename = false }, title = { Text(stringResource(R.string.shopping_rename)) },
             text = { OutlinedTextField(name, { name = it.take(MAX_NAME_LENGTH) }, singleLine = true,
                 label = { Text(stringResource(R.string.shopping_name)) }) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                ToolboxDialogAction(enabled = name.isNotBlank(), onClick = {
                     val updated = name.trim()
                     onEdit { it.copy(name = updated) }
                     rename = false
                 }) { Text(stringResource(R.string.shopping_save)) }
             },
-            dismissButton = { TextButton(onClick = { rename = false }) { Text(stringResource(R.string.shopping_cancel)) } },
+            dismissButton = { ToolboxDialogDismiss(onClick = { rename = false }) { Text(stringResource(R.string.shopping_cancel)) } },
         )
     }
-    if (confirmDelete) AlertDialog(
+    if (confirmDelete) ToolboxDialog(
         onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.shopping_delete_title, item.name)) },
-        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.shopping_delete)) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.shopping_cancel)) } },
+        confirmButton = { ToolboxDialogAction(onClick = onDelete, destructive = true) { Text(stringResource(R.string.shopping_delete)) } },
+        dismissButton = { ToolboxDialogDismiss(onClick = { confirmDelete = false }) { Text(stringResource(R.string.shopping_cancel)) } },
     )
 }
 
@@ -684,14 +698,35 @@ private fun ShoppingHistory(
     onDismiss: () -> Unit,
     onEdit: ((ShoppingItem) -> ShoppingItem) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = item.records.find { it.id == editingId }
-    if (editing != null) {
+    val deleting = item.records.find { it.id == deletingId }
+    if (deleting != null) {
+        ToolboxDialog(
+            onDismissRequest = { deletingId = null },
+            title = { Text(stringResource(R.string.shopping_delete_time)) },
+            text = {
+                Text(stringResource(R.string.shopping_delete_time_message,
+                    dateText(deleting.date), durationLabel(deleting.seconds)))
+            },
+            confirmButton = {
+                ToolboxDialogAction(destructive = true, onClick = {
+                    onEdit { current -> current.copy(records = current.records.filterNot { it.id == deleting.id }) }
+                    deletingId = null
+                }) { Text(stringResource(R.string.shopping_delete)) }
+            },
+            dismissButton = {
+                ToolboxDialogDismiss(onClick = { deletingId = null }) { Text(stringResource(R.string.shopping_cancel)) }
+            },
+        )
+    } else if (editing != null) {
         var minutes by rememberSaveable(editing.id) { mutableStateOf((editing.seconds / 60).toString()) }
         var seconds by rememberSaveable(editing.id) { mutableStateOf((editing.seconds % 60).toString()) }
         val minuteValue = minutes.toLongOrNull()
         val secondValue = seconds.toLongOrNull()?.takeIf { it in 0..59 }
-        AlertDialog(
+        ToolboxDialog(
             onDismissRequest = { editingId = null }, title = { Text(stringResource(R.string.shopping_edit_time)) },
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -699,12 +734,12 @@ private fun ShoppingHistory(
                         Modifier.weight(1f), label = { Text(stringResource(R.string.shopping_minutes)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(seconds, { seconds = it.filter(Char::isDigit).take(2) },
-                        Modifier.width(88.dp), label = { Text(stringResource(R.string.shopping_seconds)) },
+                        Modifier.weight(1f), label = { Text(stringResource(R.string.shopping_seconds)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
             confirmButton = {
-                TextButton(enabled = minuteValue != null && secondValue != null, onClick = {
+                ToolboxDialogAction(enabled = minuteValue != null && secondValue != null, onClick = {
                     val total = (minuteValue ?: 0) * 60 + (secondValue ?: 0)
                     onEdit { current ->
                         current.copy(records = current.records.map { if (it.id == editing.id) it.copy(seconds = total) else it })
@@ -712,28 +747,34 @@ private fun ShoppingHistory(
                     editingId = null
                 }) { Text(stringResource(R.string.shopping_save)) }
             },
-            dismissButton = { TextButton(onClick = { editingId = null }) { Text(stringResource(R.string.shopping_cancel)) } },
+            dismissButton = { ToolboxDialogDismiss(onClick = { editingId = null }) { Text(stringResource(R.string.shopping_cancel)) } },
         )
     } else {
-        AlertDialog(
+        ToolboxDialog(
+            scrollBody = false,
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.shopping_total, durationLabel(item.records.sumOf { it.seconds }))) },
             text = {
                 if (item.records.isEmpty()) Text(stringResource(R.string.shopping_no_history))
-                else LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                else LazyColumn(Modifier.heightIn(max = 300.dp), state = listState) {
                     items(item.records, key = ShoppingRecord::id) { record ->
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { editingId = record.id }
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(
+                                onClickLabel = stringResource(R.string.shopping_edit_time),
+                                onClick = { editingId = record.id },
+                                onLongClickLabel = stringResource(R.string.shopping_delete_time_action),
+                                onLongClick = { deletingId = record.id },
+                            )
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(dateText(record.date), Modifier.weight(1f))
-                            Text(durationLabel(record.seconds))
+                            Text(durationLabel(record.seconds), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.shopping_done)) } },
+            confirmButton = { ToolboxDialogAction(onClick = onDismiss) { Text(stringResource(R.string.shopping_done)) } },
         )
     }
 }
@@ -759,7 +800,10 @@ private fun ShoppingDetailPreview() {
     ToolboxTheme {
         ShoppingScaffold(R.string.shopping_detail, {}, {}) {
             ShoppingDetail(
-                item = ShoppingItem(name = "厕所除臭", note = "希望减少异味，能接受轻微香味", budget = "35"),
+                item = ShoppingItem(
+                    name = "厕所除臭", note = "希望减少异味，能接受轻微香味", budget = "35",
+                    records = listOf(ShoppingRecord("preview-record", date = 0, seconds = 750)),
+                ),
                 active = false, overlayEnabled = true, dateText = { "" }, onOverlay = {},
                 onFocus = { _, _ -> }, onEdit = {}, onComplete = {}, onTrash = {}, onDelete = {},
             )

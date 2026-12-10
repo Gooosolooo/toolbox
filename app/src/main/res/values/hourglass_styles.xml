@@ -3,12 +3,12 @@
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:background">@color/widget_field</item>
+        <item name="android:background">@drawable/bg_search_widget_field</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
         <item name="android:padding">3dp</item>
-        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textColor">@color/ink</item>
         <item name="android:textSize">13sp</item>
     </style>
 </resources>

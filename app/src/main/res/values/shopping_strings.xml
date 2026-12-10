@@ -43,10 +43,15 @@
     <string name="shopping_cancel">取消</string>
     <string name="shopping_save">保存</string>
     <string name="shopping_total">累计耗时 · %1$s</string>
+    <string name="shopping_view_time_history">查看耗时记录</string>
     <string name="shopping_no_history">暂无专注记录</string>
     <string name="shopping_edit_time">修改本次耗时</string>
+    <string name="shopping_delete_time_action">删除本次耗时</string>
+    <string name="shopping_delete_time">删除本次耗时？</string>
+    <string name="shopping_delete_time_message">删除 %1$s 的耗时记录（%2$s）。</string>
     <string name="shopping_minutes">分钟</string>
     <string name="shopping_seconds">秒</string>
     <string name="shopping_time_minutes">%1$d 分钟</string>
     <string name="shopping_time_minutes_seconds">%1$d 分钟 %2$d 秒</string>
+    <string name="shopping_time_minutes_seconds_compact">%1$d分钟%2$d秒</string>
 </resources>

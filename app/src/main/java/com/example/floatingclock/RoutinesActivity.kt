@@ -24,10 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -164,8 +161,9 @@ private fun RoutinesRoute(
                         CircularProgressIndicator()
                     }
                     loadFailed -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Text(error ?: stringResource(R.string.routines_load_error))
-                        Button(onClick = onRetry) { Text(stringResource(R.string.routines_retry)) }
+                        ToolboxStatusCard(error ?: stringResource(R.string.routines_load_error), error = true) {
+                            OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.routines_retry)) }
+                        }
                     }
                     selected == null -> RoutinesList(routines, !saving, { selectedId = it },
                         { newRoutineId = UUID.randomUUID().toString(); editing = true }, Modifier.weight(1f))
@@ -196,9 +194,9 @@ private fun RoutinesRoute(
         )
     }
     if (error != null && !loadFailed) {
-        AlertDialog(onDismissRequest = onDismissError,
-            title = { RoutineDialogTitle(stringResource(R.string.routines_save_failed)) }, text = { Text(error) },
-            confirmButton = { Button(onClick = onDismissError) { Text(stringResource(R.string.routines_ok)) } })
+        ToolboxDialog(onDismissRequest = onDismissError,
+            title = { Text(stringResource(R.string.routines_save_failed)) }, text = { Text(error) },
+            confirmButton = { ToolboxDialogAction(onClick = onDismissError) { Text(stringResource(R.string.routines_ok)) } })
     }
 }
 
@@ -210,17 +208,16 @@ internal fun RoutinesList(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (routines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.routines_empty), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp)
+                ToolboxStatusCard(stringResource(R.string.routines_empty))
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(routines, key = { it.id }) { routine ->
                     Surface(onClick = { onOpen(routine.id) }, enabled = enabled,
-                        shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                        shape = MaterialTheme.shapes.medium, border = toolboxCardBorder()) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(routine.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Text(routine.name, style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(R.string.routines_progress, routine.completedCount, routine.steps.size) +
                                 if (routine.completed) " · " + stringResource(R.string.routines_completed) else "",
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -248,11 +245,10 @@ internal fun RoutineDetail(
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp)) {
             if (routine.steps.isEmpty()) item {
-                Text(stringResource(R.string.routines_no_steps), Modifier.padding(vertical = 24.dp), fontSize = 14.sp)
+                ToolboxStatusCard(stringResource(R.string.routines_no_steps))
             }
             itemsIndexed(routine.steps, key = { _, step -> step.id }) { index, step ->
-                Surface(shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder()) {
                     RoutineStepRow(step, index + 1, enabled, { onToggle(step.id) })
                 }
             }
@@ -436,18 +432,7 @@ private fun RoutineStepEditor(
 
 @Composable
 private fun RoutineTopBar(title: String, enabled: Boolean, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, enabled = enabled) {
-            Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.routines_back))
-        }
-        Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        actions()
-    }
-}
-
-@Composable
-private fun RoutineDialogTitle(title: String) {
-    Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    ToolboxTopBar(title, onBack, enabled = enabled, actions = actions)
 }
 
 @Composable
@@ -455,20 +440,19 @@ private fun RoutineConfirmDialog(
     title: String, message: String, confirmLabel: String, enabled: Boolean,
     onDismiss: () -> Unit, onConfirm: () -> Unit, destructive: Boolean = false,
 ) {
-    AlertDialog(onDismissRequest = { if (enabled) onDismiss() },
-        title = { RoutineDialogTitle(title) }, text = { Text(message) },
+    ToolboxDialog(onDismissRequest = { if (enabled) onDismiss() },
+        title = { Text(title) }, text = { Text(message) },
         confirmButton = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onDismiss, enabled = enabled, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.routines_cancel))
-                }
-                Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary)) {
-                    Text(confirmLabel)
-                }
-            }
+            ToolboxActionPair(
+                first = { actionModifier ->
+                    OutlinedButton(onClick = onDismiss, enabled = enabled, modifier = actionModifier) {
+                        Text(stringResource(R.string.routines_cancel))
+                    }
+                },
+                second = { actionModifier ->
+                    ToolboxDialogAction(onConfirm, actionModifier, enabled, destructive) { Text(confirmLabel) }
+                },
+            )
         })
 }
 

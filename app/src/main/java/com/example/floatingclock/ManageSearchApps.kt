@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,7 +40,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -172,14 +169,9 @@ private fun ManageSearchAppsScreen(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.search_back))
-                }
-                Text(stringResource(R.string.search_manage_apps),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
+            ToolboxTopBar(
+                stringResource(R.string.search_manage_apps), onBack, Modifier.padding(horizontal = 4.dp),
+            )
             OutlinedTextField(
                 value = filter,
                 onValueChange = onFilterChange,
@@ -187,7 +179,7 @@ private fun ManageSearchAppsScreen(
                 label = { Text(stringResource(R.string.search_filter_apps)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_tool_search), null) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
             )
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -229,14 +221,13 @@ private fun ManageSearchAppsScreen(
                 }
                 when {
                     loadFailed -> item("error") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.search_apps_load_failed), Modifier.weight(1f))
+                        ToolboxStatusCard(stringResource(R.string.search_apps_load_failed), error = true) {
                             TextButton(onClick = onRetry) { Text(stringResource(R.string.search_connection_retry)) }
                         }
                     }
                     installedApps == null -> item("loading") { CircularProgressIndicator(Modifier.size(24.dp)) }
                     candidates.isEmpty() -> item("empty") {
-                        Text(stringResource(R.string.search_apps_empty), style = MaterialTheme.typography.bodyMedium)
+                        ToolboxStatusCard(stringResource(R.string.search_apps_empty))
                     }
                     else -> items(candidates, key = { "available:${it.target.packageName}" }) { app ->
                         ManageAppRow(app.target, app.icon, app.installedPackageName, R.string.search_add_app) {
@@ -255,7 +246,8 @@ private fun AddedAppsHeader(count: Int, expanded: Boolean, onToggle: () -> Unit)
     Surface(
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth().semantics { stateDescription = state },
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
+        border = toolboxCardBorder(),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
@@ -279,7 +271,7 @@ private fun ManageAppRow(
     actionLabel: Int,
     onAction: () -> Unit,
 ) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+    Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

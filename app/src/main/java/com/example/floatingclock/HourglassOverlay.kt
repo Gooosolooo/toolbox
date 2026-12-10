@@ -47,13 +47,16 @@ internal class HourglassOverlay(
         if (SystemClock.elapsedRealtime() < retryAfter) return
         val view = TextView(context).apply {
             text = label
-            textSize = 12f
+            textSize = 13f
+            minHeight = dp(48)
+            gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
             setTextColor(context.getColor(R.color.ink))
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = GradientDrawable().apply {
                 cornerRadius = dp(24).toFloat()
                 setColor(context.getColor(R.color.tool_surface))
+                setStroke(dp(1), context.getColor(R.color.tool_outline))
             }
             setOnLongClickListener { hideForCurrentUse() }
         }

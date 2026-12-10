@@ -124,13 +124,14 @@ class ShoppingTimerService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(8), dp(4))
             background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(18).toFloat()
                 setColor(getColor(R.color.tool_surface))
+                setStroke(dp(1), getColor(R.color.tool_outline))
             }
         }
         clock = TextView(this).apply {
             setTextColor(getColor(R.color.ink))
-            textSize = 23f
+            textSize = 24f
             typeface = android.graphics.Typeface.MONOSPACE
             minWidth = dp(74)
             minHeight = dp(48)
@@ -165,7 +166,7 @@ class ShoppingTimerService : Service() {
     private fun overlayButton(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(this).apply {
         layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
         setImageResource(icon)
-        setColorFilter(getColor(R.color.ink))
+        setColorFilter(getColor(R.color.tool_primary))
         contentDescription = getString(label)
         val ripple = TypedValue()
         if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {

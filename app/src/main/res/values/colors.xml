@@ -10,9 +10,6 @@
     <color name="muted">#53677A</color>
     <color name="tool_surface">#F9FBFD</color>
     <color name="tool_outline">#C4CFDC</color>
-    <color name="widget_field">#F0F4FA</color>
-    <color name="widget_hint">#667284</color>
-    <color name="widget_ink">#202630</color>
     <color name="white">#FFFFFFFF</color>
     <color name="shopping_trash_fill">#F5DDE3</color>
     <color name="shopping_trash_ink">#7D4757</color>

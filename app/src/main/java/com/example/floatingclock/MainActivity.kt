@@ -5,18 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,9 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +56,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val backupFeedback = SnackbarHostState()
     private var exporting by mutableStateOf(false)
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) exportBackup(uri)
@@ -60,15 +67,21 @@ class MainActivity : ComponentActivity() {
         enableToolboxEdgeToEdge()
         setContent {
             ToolboxTheme {
-                ToolboxScreen(
-                    onClockClick = { startActivity(Intent(this, ClockActivity::class.java)) },
-                    onSearchClick = { startActivity(Intent(this, SearchActivity::class.java)) },
-                    onShoppingClick = { startActivity(Intent(this, ShoppingActivity::class.java)) },
-                    onHourglassClick = { startActivity(Intent(this, HourglassActivity::class.java)) },
-                    onRoutinesClick = { startActivity(Intent(this, RoutinesActivity::class.java)) },
-                    exporting = exporting,
-                    onBackupClick = ::chooseBackupLocation,
-                )
+                Box(Modifier.fillMaxSize()) {
+                    ToolboxScreen(
+                        onClockClick = { startActivity(Intent(this@MainActivity, ClockActivity::class.java)) },
+                        onSearchClick = { startActivity(Intent(this@MainActivity, SearchActivity::class.java)) },
+                        onShoppingClick = { startActivity(Intent(this@MainActivity, ShoppingActivity::class.java)) },
+                        onHourglassClick = { startActivity(Intent(this@MainActivity, HourglassActivity::class.java)) },
+                        onRoutinesClick = { startActivity(Intent(this@MainActivity, RoutinesActivity::class.java)) },
+                        exporting = exporting,
+                        onBackupClick = ::chooseBackupLocation,
+                    )
+                    SnackbarHost(
+                        hostState = backupFeedback,
+                        modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding(),
+                    )
+                }
             }
         }
     }
@@ -87,7 +100,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 ToolboxBackup.export(applicationContext, destination)
-                Toast.makeText(this@MainActivity, R.string.toolbox_backup_saved, Toast.LENGTH_SHORT).show()
+                showBackupFeedback(R.string.toolbox_backup_saved)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -98,9 +111,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showBackupFeedback(message: Int) {
+        backupFeedback.currentSnackbarData?.dismiss()
+        lifecycleScope.launch { backupFeedback.showSnackbar(getString(message)) }
+    }
+
     private fun showBackupError(exception: Exception) {
         Log.w("MainActivity", "Toolbox backup export failed", exception)
-        Toast.makeText(this, R.string.toolbox_backup_error, Toast.LENGTH_LONG).show()
+        showBackupFeedback(R.string.toolbox_backup_error)
     }
 }
 
@@ -111,7 +129,19 @@ internal fun ComponentActivity.enableToolboxEdgeToEdge() {
 
 @Composable
 internal fun ToolboxTheme(content: @Composable () -> Unit) {
+    val typography = Typography()
     MaterialTheme(
+        typography = typography.copy(
+            headlineSmall = typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            titleLarge = typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            titleMedium = typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(12.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(24.dp),
+        ),
         colorScheme = lightColorScheme(
             primary = colorResource(R.color.tool_primary),
             onPrimary = colorResource(R.color.white),
@@ -121,7 +151,14 @@ internal fun ToolboxTheme(content: @Composable () -> Unit) {
             onSurface = colorResource(R.color.ink),
             surfaceVariant = colorResource(R.color.paper_deep),
             onSurfaceVariant = colorResource(R.color.muted),
-            outline = colorResource(R.color.tool_outline),
+            outline = colorResource(R.color.muted),
+            outlineVariant = colorResource(R.color.tool_outline),
+            secondary = colorResource(R.color.tool_primary),
+            secondaryContainer = colorResource(R.color.paper_deep),
+            onSecondaryContainer = colorResource(R.color.ink),
+            primaryContainer = colorResource(R.color.paper_deep),
+            onPrimaryContainer = colorResource(R.color.ink),
+            surfaceContainer = colorResource(R.color.tool_surface),
         ),
         content = content,
     )
@@ -138,36 +175,56 @@ private fun ToolboxScreen(
     onBackupClick: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+        BoxWithConstraints(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val minimumTileWidth = 94.dp * fontScale
+            val gap = 12.dp
+            val columns = ((minOf(maxWidth, 560.dp) + gap) / (minimumTileWidth + gap))
+                .toInt().coerceIn(1, 3)
+            val tiles = listOf(
+                Triple(R.string.clock_tool, R.drawable.ic_tool_clock, onClockClick),
+                Triple(R.string.search_tool, R.drawable.ic_tool_search, onSearchClick),
+                Triple(R.string.shopping_tool, R.drawable.ic_tool_shopping, onShoppingClick),
+                Triple(R.string.hourglass_title, R.drawable.ic_tool_hourglass, onHourglassClick),
+                Triple(R.string.routines_title, R.drawable.ic_tool_routines, onRoutinesClick),
+            )
+            Column(
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                    .verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Icon(painterResource(R.drawable.ic_tool_box), null, Modifier.size(24.dp))
-                Text(
-                    stringResource(R.string.toolbox_title),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(onClick = onBackupClick, enabled = !exporting) {
-                    Text(stringResource(if (exporting) R.string.toolbox_backup_exporting else R.string.toolbox_backup_export))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_tool_box), null, Modifier.size(24.dp))
+                    Text(
+                        stringResource(R.string.toolbox_title),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    OutlinedButton(
+                        onClick = onBackupClick,
+                        enabled = !exporting,
+                        modifier = Modifier.widthIn(max = 152.dp).heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(if (exporting) R.string.toolbox_backup_exporting else R.string.toolbox_backup_export))
+                    }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolTile(R.string.clock_tool, R.drawable.ic_tool_clock, onClockClick, Modifier.weight(1f))
-                ToolTile(R.string.search_tool, R.drawable.ic_tool_search, onSearchClick, Modifier.weight(1f))
-                ToolTile(R.string.shopping_tool, R.drawable.ic_tool_shopping, onShoppingClick, Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolTile(R.string.hourglass_title, R.drawable.ic_tool_hourglass, onHourglassClick, Modifier.weight(1f))
-                ToolTile(R.string.routines_title, R.drawable.ic_tool_routines, onRoutinesClick, Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
+                tiles.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        group.forEach { (label, icon, onClick) ->
+                            ToolTile(label, icon, onClick, Modifier.weight(1f))
+                        }
+                        repeat(columns - group.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
@@ -177,12 +234,12 @@ private fun ToolboxScreen(
 private fun ToolTile(label: Int, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
-        modifier = modifier.aspectRatio(1f),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.heightIn(min = 96.dp),
+        shape = MaterialTheme.shapes.medium,
+        border = toolboxCardBorder(),
     ) {
         Column(
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -197,6 +254,7 @@ private fun ToolTile(label: Int, icon: Int, onClick: () -> Unit, modifier: Modif
 }
 
 @Preview(showBackground = true, widthDp = 360)
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.6f)
 @Composable
 private fun ToolboxPreview() {
     ToolboxTheme {

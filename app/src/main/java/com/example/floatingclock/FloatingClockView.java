@@ -26,10 +26,10 @@ public class FloatingClockView extends View {
     private static final long FRAME_DELAY_MILLIS = 40L;
     private static final float COUNTDOWN_START_SECOND = 57.0F;
     private static final float COUNTDOWN_DURATION_SECONDS = 3.0F;
-    private static final int COLOR_PRIMARY_TEXT = Color.rgb(247, 243, 235);
-    private static final int COLOR_SECONDARY_TEXT = Color.rgb(186, 181, 172);
-    private static final int COLOR_ACCENT = Color.rgb(235, 102, 87);
-    private static final int COLOR_TRACK = Color.argb(100, 247, 243, 235);
+    private static final int COLOR_PRIMARY_TEXT = Color.rgb(249, 251, 253);
+    private static final int COLOR_SECONDARY_TEXT = Color.rgb(221, 229, 238);
+    private static final int COLOR_ACCENT = Color.rgb(255, 169, 159);
+    private static final int COLOR_TRACK = Color.argb(100, 249, 251, 253);
     private static final Map<String, String> REGION_NAMES = createRegionNames();
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -94,7 +94,7 @@ public class FloatingClockView extends View {
             return;
         }
 
-        float cornerRadius = height * 0.11F;
+        float cornerRadius = height * 0.14F;
         panelBounds.set(1.0F, 1.0F, width - 1.0F, height - 1.0F);
 
         paint.setStyle(Paint.Style.FILL);

@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -148,17 +145,14 @@ private fun HourglassWidgetConfiguration(
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.search_back))
-                }
-                Text(stringResource(R.string.hourglass_widget_select), style = MaterialTheme.typography.titleLarge)
-            }
+            ToolboxTopBar(
+                stringResource(R.string.hourglass_widget_select), onBack, Modifier.padding(horizontal = 4.dp),
+            )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(stringResource(R.string.hourglass_widget_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.hourglass_widget_limit), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(R.string.hourglass_widget_selection, selected.size))
             }
             LazyColumn(
@@ -168,7 +162,7 @@ private fun HourglassWidgetConfiguration(
             ) {
                 items(modules, key = { it }) { module ->
                     val checked = module in selected
-                    Surface(shape = RoundedCornerShape(14.dp)) {
+                    Surface(shape = MaterialTheme.shapes.medium, border = toolboxCardBorder()) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .toggleable(

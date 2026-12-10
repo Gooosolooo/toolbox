@@ -31,10 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,7 +65,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -465,17 +464,10 @@ private fun SearchScreen(
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ToolboxTopBar(
+                stringResource(R.string.search_tool), onBack, Modifier.padding(horizontal = 4.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_tool_back), stringResource(R.string.search_back))
-                }
-                Text(stringResource(R.string.search_tool), style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = {
+                OutlinedButton(onClick = {
                     dismissKeyboard()
                     onManageApps()
                 }) {
@@ -493,14 +485,15 @@ private fun SearchScreen(
                     { Text(stringResource(R.string.search_empty)) }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                        .heightIn(min = maxHeight).padding(horizontal = 16.dp, vertical = 4.dp),
+                        .heightIn(min = maxHeight).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for (category in SearchCategory.entries) {
                         SearchGroup(
@@ -573,12 +566,18 @@ private fun SearchGroup(
             }
         }
         if (expanded) {
-            for (row in targets.chunked(SEARCH_GRID_COLUMNS)) {
-                Row(Modifier.fillMaxWidth()) {
-                    for (target in row) {
-                        SearchTile(target, appIcons[target], onTarget, Modifier.weight(1f))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val minimumTileWidth = 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val columns = ((maxWidth + 6.dp) / (minimumTileWidth + 6.dp)).toInt().coerceIn(1, SEARCH_GRID_COLUMNS)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (row in targets.chunked(columns)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (target in row) {
+                                SearchTile(target, appIcons[target], onTarget, Modifier.weight(1f))
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
-                    repeat(SEARCH_GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -595,33 +594,25 @@ private fun SearchTile(
     Surface(
         onClick = { onTarget(target) },
         modifier = modifier.heightIn(min = 64.dp),
+        shape = MaterialTheme.shapes.small,
         color = androidx.compose.ui.graphics.Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (icon != null) {
                 Image(icon, contentDescription = null, modifier = Modifier.size(SEARCH_ICON_SIZE_DP.dp))
             } else {
-                Surface(
-                    modifier = Modifier.size(SEARCH_ICON_SIZE_DP.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_tool_search), null, Modifier.size(18.dp))
-                    }
+                Box(Modifier.size(SEARCH_ICON_SIZE_DP.dp), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_tool_search), null, Modifier.size(24.dp))
                 }
             }
             Text(
                 target.displayName(androidx.compose.ui.platform.LocalContext.current),
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -640,9 +631,8 @@ private fun SearchPermissionDialog(
     onContinue: () -> Unit,
     onManual: () -> Unit,
 ) {
-    AlertDialog(
+    ToolboxDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(stringResource(when {
                 ready -> R.string.search_permission_ready
@@ -663,7 +653,7 @@ private fun SearchPermissionDialog(
             }
         },
         confirmButton = {
-            if (ready || !enabled || timedOut) TextButton(onClick = when {
+            if (ready || !enabled || timedOut) ToolboxDialogAction(onClick = when {
                 ready -> onContinue
                 enabled -> onRetry
                 else -> onSettings
@@ -677,7 +667,7 @@ private fun SearchPermissionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = if (target != null) onManual else onDismiss) {
+            ToolboxDialogDismiss(onClick = if (target != null) onManual else onDismiss) {
                 Text(stringResource(if (target != null) R.string.search_manual else R.string.search_cancel))
             }
         },
@@ -685,6 +675,7 @@ private fun SearchPermissionDialog(
 }
 
 @Preview(showBackground = true, widthDp = 360)
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.6f)
 @Composable
 private fun SearchPreview() {
     ToolboxTheme {
