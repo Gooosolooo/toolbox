@@ -12,6 +12,10 @@ class ShoppingWidgetProvider : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.shopping_widget)
         views.setOnClickPendingIntent(R.id.shopping_widget_add, open(context, quickAdd = true))
         views.setOnClickPendingIntent(R.id.shopping_widget_list, open(context, quickAdd = false))
+        val clockIntent = Intent(context, FloatingClockShortcutActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        val startClock = PendingIntent.getActivity(context, 0, clockIntent, PendingIntent.FLAG_IMMUTABLE)
+        views.setOnClickPendingIntent(R.id.shopping_widget_start_clock, startClock)
         widgetIds.forEach { manager.updateAppWidget(it, views) }
     }
 

@@ -3,6 +3,10 @@
     <string name="shopping_trash">回收站</string>
     <string name="shopping_move_trash">移入回收站</string>
     <string name="shopping_add">＋想买</string>
+    <string name="shopping_widget_add_symbol" translatable="false">+</string>
+    <string name="shopping_widget_add_description">添加购物商品</string>
+    <string name="shopping_widget_view_list">查看\n清单</string>
+    <string name="shopping_widget_clock_start_label">开启</string>
     <string name="shopping_view_list">查看清单</string>
     <string name="shopping_name">商品名</string>
     <string name="shopping_optional_name">商品名（选填）</string>
