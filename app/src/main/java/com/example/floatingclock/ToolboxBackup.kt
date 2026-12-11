@@ -21,8 +21,9 @@ internal object ToolboxBackup {
         val shopping = shoppingStore.state.value
         val bootCount = shoppingStore.bootCount
         val hourglass = hourglassStore.backupSnapshot(elapsedAtExport)
+        val foodCatalog = FoodCatalogStore.get(context).load()
         withContext(Dispatchers.IO) {
-            val contents = snapshot(exportedAt, elapsedAtExport, shopping, bootCount, hourglass).toString(2)
+            val contents = snapshot(exportedAt, elapsedAtExport, shopping, bootCount, hourglass, foodCatalog).toString(2)
             val output = context.contentResolver.openOutputStream(destination, "wt")
                 ?: throw IOException("Backup destination unavailable")
             output.bufferedWriter(Charsets.UTF_8).use { it.write(contents) }
@@ -35,10 +36,12 @@ internal object ToolboxBackup {
         shopping: ShoppingState,
         bootCount: Int,
         hourglass: HourglassBackupSnapshot,
+        foodCatalog: FoodCatalog = FoodCatalog(),
     ): JSONObject = JSONObject()
         .put("format", "toolbox-backup")
         .put("version", FORMAT_VERSION)
         .put("exportedAt", exportedAt.toString())
+        .put("foodCatalog", FoodCatalogStore.encode(foodCatalog))
         .put("shopping", ShoppingBackup.snapshot(shopping, bootCount, exportedAt, elapsedAtExport))
         .put("hourglass", JSONObject()
             .put("modules", JSONArray(hourglass.modules))

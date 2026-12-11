@@ -68,6 +68,9 @@
         <activity android:name=".ExchangeActivity" android:exported="false"
             android:parentActivityName=".MainActivity" android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".DietActivity" android:exported="false"
+            android:parentActivityName=".MainActivity" android:windowSoftInputMode="adjustResize" />
+
         <activity android:name=".HourglassWidgetConfigurationActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
